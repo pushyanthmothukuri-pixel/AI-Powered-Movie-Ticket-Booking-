@@ -91,6 +91,7 @@ interface BookingPreset {
 export function App() {
   const [showIntro, setShowIntro] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthInitialized, setIsAuthInitialized] = useState(false);
   const [userKey, setUserKey] = useState('');
 
   const [catalogMovies, setCatalogMovies] = useState<Movie[]>(MOVIES);
@@ -231,43 +232,47 @@ export function App() {
     const restore = async () => {
       void loadDbMovies();
 
-      if (getStoredToken()) {
-        try {
-          const { user } = await getMeApi();
-          await hydrateUserData(
-            user.userKey,
-            user.displayName,
-            user.preferredFormat
-          );
-          return;
-        } catch {
-          setStoredToken(null);
-        }
-      }
-
-      if (isSupabaseConfigured && supabase) {
-        try {
-          const { data } = await supabase.auth.getSession();
-          const email = data?.session?.user?.email;
-          if (email) {
-            const fullName =
-              (data.session?.user?.user_metadata?.full_name as string) ||
-              email.split('@')[0];
-            try {
-              const res = await googleAuthApi(email, fullName);
-              setStoredToken(res.token);
-              await hydrateUserData(
-                res.user.userKey,
-                res.user.displayName,
-                res.user.preferredFormat
-              );
-            } catch {
-              await hydrateUserData(`google:${email}`, fullName, 'IMAX 2D');
-            }
+      try {
+        if (getStoredToken()) {
+          try {
+            const { user } = await getMeApi();
+            await hydrateUserData(
+              user.userKey,
+              user.displayName,
+              user.preferredFormat
+            );
+            return;
+          } catch {
+            setStoredToken(null);
           }
-        } catch {
-          // Ignore session lookup error
         }
+
+        if (isSupabaseConfigured && supabase) {
+          try {
+            const { data } = await supabase.auth.getSession();
+            const email = data?.session?.user?.email;
+            if (email) {
+              const fullName =
+                (data.session?.user?.user_metadata?.full_name as string) ||
+                email.split('@')[0];
+              try {
+                const res = await googleAuthApi(email, fullName);
+                setStoredToken(res.token);
+                await hydrateUserData(
+                  res.user.userKey,
+                  res.user.displayName,
+                  res.user.preferredFormat
+                );
+              } catch {
+                await hydrateUserData(`google:${email}`, fullName, 'IMAX 2D');
+              }
+            }
+          } catch {
+            // Ignore session lookup error
+          }
+        }
+      } finally {
+        if (active) setIsAuthInitialized(true);
       }
     };
 
@@ -428,7 +433,7 @@ export function App() {
       transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
     >
       <AnimatePresence mode="wait">
-      {!isAuthenticated ? (
+      {!isAuthenticated && isAuthInitialized ? (
         <OtpLoginView
           key="otp-login-gate"
           onSuccess={(authUser: AuthUser) => {
