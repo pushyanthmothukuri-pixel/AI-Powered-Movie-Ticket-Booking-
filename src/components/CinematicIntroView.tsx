@@ -6,160 +6,148 @@ interface CinematicIntroViewProps {
   onComplete: () => void;
 }
 
-type IntroStage = 'projector' | 'emerge' | 'lock' | 'slice' | 'tear';
+type IntroStage = 'open' | 'read' | 'rip' | 'fly';
+
+/**
+ * Interlocking jagged tear polyline coordinates from top-center (0.50, 0) to bottom-center (0.50, 1).
+ * Used in normalized objectBoundingBox SVG clipPaths so left & right paper halves fit seamlessly,
+ * then separate along crisp torn paper fibers.
+ */
+const JAGGED_SEAM_POINTS: [number, number][] = [
+  [0.5, 0.0],
+  [0.486, 0.06],
+  [0.514, 0.12],
+  [0.49, 0.19],
+  [0.517, 0.26],
+  [0.483, 0.33],
+  [0.511, 0.4],
+  [0.492, 0.47],
+  [0.518, 0.54],
+  [0.485, 0.61],
+  [0.513, 0.68],
+  [0.489, 0.75],
+  [0.515, 0.82],
+  [0.487, 0.89],
+  [0.509, 0.95],
+  [0.498, 1.0],
+];
+
+const LEFT_PAGE_CLIP_PATH = `M 0,0 L 0.501,0 ${JAGGED_SEAM_POINTS.slice(1)
+  .map(([x, y]) => `L ${(x + 0.001).toFixed(3)},${y}`)
+  .join(' ')} L 0,1 Z`;
+
+const RIGHT_PAGE_CLIP_PATH = `M 0.499,0 L 1,0 L 1,1 ${[...JAGGED_SEAM_POINTS]
+  .reverse()
+  .map(([x, y]) => `L ${(x - 0.001).toFixed(3)},${y}`)
+  .join(' ')} Z`;
+
+const SEAM_STROKE_D = JAGGED_SEAM_POINTS.map(
+  ([x, y], idx) => `${idx === 0 ? 'M' : 'L'} ${x * 100} ${y * 100}`
+).join(' ');
+
+const PAPER_SCRAPS = [
+  { id: 's1', top: '18%', x: -180, y: -90, rot: -140, delay: 0.05, size: 'h-3 w-5' },
+  { id: 's2', top: '36%', x: 165, y: -60, rot: 160, delay: 0.12, size: 'h-2.5 w-4' },
+  { id: 's3', top: '52%', x: -130, y: 80, rot: -210, delay: 0.18, size: 'h-3 w-4' },
+  { id: 's4', top: '69%', x: 210, y: 110, rot: 195, delay: 0.24, size: 'h-2.5 w-5' },
+  { id: 's5', top: '84%', x: -95, y: 140, rot: -115, delay: 0.3, size: 'h-2 w-4' },
+];
 
 export const CinematicIntroView: React.FC<CinematicIntroViewProps> = ({
   onComplete,
 }) => {
-  const [stage, setStage] = useState<IntroStage>('projector');
+  const [stage, setStage] = useState<IntroStage>('open');
 
   useEffect(() => {
     const timers = [
-      setTimeout(() => setStage('emerge'), 400),
-      setTimeout(() => setStage('lock'), 1950),
-      setTimeout(() => setStage('slice'), 2950),
-      setTimeout(() => setStage('tear'), 3220),
-      setTimeout(() => onComplete(), 4180),
+      setTimeout(() => setStage('read'), 550),
+      setTimeout(() => setStage('rip'), 1650),
+      setTimeout(() => setStage('fly'), 2400),
+      setTimeout(() => onComplete(), 3850),
     ];
 
     return () => timers.forEach(clearTimeout);
   }, [onComplete]);
 
-  const isRevealed =
-    stage === 'emerge' ||
-    stage === 'lock' ||
-    stage === 'slice' ||
-    stage === 'tear';
-  const isTearing = stage === 'tear';
-  const isSlicing = stage === 'slice' || stage === 'tear';
+  const isReadingOrLater =
+    stage === 'read' || stage === 'rip' || stage === 'fly';
+  const isRipping = stage === 'rip';
+  const isFlying = stage === 'fly';
 
-  const renderScreenContent = () => (
-    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[#040406]">
-      {/* Auditorium Depth & Crimson/Gold Atmosphere matching App Theme */}
-      <motion.div
+  const renderBookPageSurface = (side: 'left' | 'right') => (
+    <div
+      className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden"
+      style={{
+        background:
+          'radial-gradient(ellipse 80% 70% at 50% 48%, #201e27 0%, #14131a 56%, #0c0b10 100%)',
+      }}
+    >
+      {/* Subtle Paper Grain & Horizontal Fiber Lines */}
+      <div
         aria-hidden="true"
-        initial={{ opacity: 0.15, scale: 0.9 }}
-        animate={{
-          opacity: isRevealed ? 0.85 : 0.35,
-          scale: isRevealed ? 1.06 : 0.92,
+        className="pointer-events-none absolute inset-0 opacity-30"
+        style={{
+          backgroundImage:
+            'repeating-linear-gradient(0deg, rgba(244,232,208,0.025) 0px, transparent 1px, transparent 4px), radial-gradient(rgba(255,244,224,0.04) 1px, transparent 0)',
+          backgroundSize: '100% 5px, 18px 18px',
         }}
-        transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-        className="pointer-events-none absolute inset-0 transform-gpu"
+      />
+
+      {/* Book Spine Gutter Shadow (left) & Stacked Page Leaves Edge */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-0 left-0 w-16 sm:w-28"
         style={{
           background:
-            'radial-gradient(ellipse 72% 54% at 50% 50%, rgba(229, 9, 20, 0.24) 0%, rgba(212, 168, 83, 0.1) 42%, rgba(4, 4, 6, 0.98) 78%)',
+            'linear-gradient(90deg, rgba(0,0,0,0.88) 0%, rgba(212,168,83,0.08) 28%, transparent 100%)',
         }}
       />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-3 left-1.5 sm:left-3 w-[5px] border-l border-r border-[#e8dcc8]/20 opacity-70"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-3 right-1.5 sm:right-3 w-[5px] border-l border-r border-[#e8dcc8]/20 opacity-70"
+      />
 
-      {/* Realistic Volumetric Overhead Cinema Projector Cone */}
+      {/* Subtle Printed Frame Rules Inside the Book Page */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-6 sm:inset-10 border border-[#d4a853]/18"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-8 sm:inset-12 border border-white/[0.06]"
+      />
+
+      {/* Soft Warm Cinema Paper Spotlight Highlight */}
       <motion.div
         aria-hidden="true"
-        initial={{ opacity: 0, scaleY: 0.4, scaleX: 0.65 }}
+        initial={{ x: '-45vw', opacity: 0 }}
         animate={{
-          opacity: [0, 0.55, 0.38],
-          scaleY: 1,
-          scaleX: isRevealed ? 1.15 : 0.75,
+          x: isReadingOrLater ? '45vw' : '-45vw',
+          opacity: isReadingOrLater ? [0, 0.35, 0] : 0,
         }}
-        transition={{ duration: 1.8, ease: [0.16, 1, 0.3, 1] }}
-        style={{
-          transformOrigin: '50% 0%',
-          clipPath: 'polygon(46% 0%, 54% 0%, 96% 100%, 4% 100%)',
-          background:
-            'linear-gradient(180deg, rgba(255, 240, 220, 0.22) 0%, rgba(229, 9, 20, 0.12) 48%, transparent 94%)',
-        }}
-        className="pointer-events-none absolute inset-x-0 top-0 h-[88vh] transform-gpu"
+        transition={{ duration: 1.35, ease: [0.22, 1, 0.36, 1] }}
+        className="pointer-events-none absolute inset-y-0 w-56 -skew-x-12 bg-gradient-to-r from-transparent via-[#f5e7cc]/12 to-transparent transform-gpu"
       />
 
-      {/* Subtle Twin Side Anamorphic Rim Cones */}
+      {/* CINE GO Printed Onto the Book Page Surface */}
       <motion.div
-        aria-hidden="true"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: isRevealed ? 0.32 : 0 }}
-        transition={{ duration: 1.2, ease: 'easeOut' }}
-        className="pointer-events-none absolute inset-0 transform-gpu"
-        style={{
-          background:
-            'radial-gradient(circle at 22% 52%, rgba(212, 168, 83, 0.12), transparent 46%), radial-gradient(circle at 78% 48%, rgba(229, 9, 20, 0.16), transparent 48%)',
-        }}
-      />
-
-      {/* Subtle Cinema Film Grain */}
-      <div className="cine-grain pointer-events-none absolute inset-0 opacity-45" />
-
-      {/* Full-Bleed Widescreen Letterbox Bars */}
-      <motion.div
-        initial={{ height: '14vh' }}
-        animate={{ height: '7vh' }}
-        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-none absolute top-0 inset-x-0 z-20 bg-black"
-      />
-      <motion.div
-        initial={{ height: '14vh' }}
-        animate={{ height: '7vh' }}
-        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-none absolute bottom-0 inset-x-0 z-20 bg-black"
-      />
-
-      {/* Horizontal Projector Horizon Ignition Line */}
-      <motion.div
-        aria-hidden="true"
-        initial={{ scaleX: 0, opacity: 0 }}
+        initial={{ opacity: 0.7, scale: 0.94 }}
         animate={{
-          scaleX: [0, 1.05, 0.9],
-          opacity: [0, 0.95, 0.18],
+          opacity: 1,
+          scale: isReadingOrLater ? 1 : 0.94,
         }}
-        transition={{ duration: 1.45, ease: [0.16, 1, 0.3, 1] }}
-        className="pointer-events-none absolute inset-x-[6vw] top-1/2 -translate-y-1/2 h-[1.5px] bg-gradient-to-r from-transparent via-[#ff3b45] to-transparent transform-gpu"
-      />
-
-      {/* Acoustic Shockwave Ring */}
-      {isRevealed && (
-        <motion.div
-          aria-hidden="true"
-          initial={{ opacity: 0.55, scale: 0.25 }}
-          animate={{ opacity: 0, scale: 2.3 }}
-          transition={{ duration: 1.75, ease: [0.16, 1, 0.3, 1] }}
-          className="pointer-events-none absolute h-[44vmin] w-[44vmin] rounded-full border border-[#e50914]/45 transform-gpu"
-        />
-      )}
-
-      {/* Brand Wordmark Emerging Out of Screen Depth */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.42, y: 12 }}
-        animate={{
-          opacity: isRevealed ? 1 : 0,
-          scale:
-            stage === 'lock' || isSlicing
-              ? 1
-              : isRevealed
-              ? 1.02
-              : 0.42,
-          y: isRevealed ? 0 : 12,
-        }}
-        transition={{
-          type: 'spring',
-          stiffness: 190,
-          damping: 26,
-          mass: 0.9,
-          opacity: { duration: 0.65, ease: [0.16, 1, 0.3, 1] },
-        }}
+        transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
         className="relative z-10 flex w-full flex-col items-center justify-center px-6 text-center transform-gpu"
       >
-        {stage === 'lock' && (
-          <motion.div
-            aria-hidden="true"
-            initial={{ x: '-55vw', opacity: 0 }}
-            animate={{ x: '55vw', opacity: [0, 0.75, 0] }}
-            transition={{ duration: 1.05, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-none absolute inset-y-0 w-44 -skew-x-12 bg-gradient-to-r from-transparent via-white/15 to-transparent transform-gpu"
-          />
-        )}
-
-        <h1 className="font-cinema whitespace-nowrap font-extrabold leading-none tracking-[0.22em] sm:tracking-[0.28em] lg:tracking-[0.34em] text-[clamp(3.25rem,11.5vw,9.75rem)]">
-          <span className="bg-gradient-to-b from-white via-[#f5f5f7] to-[#a9aab8] bg-clip-text text-transparent drop-shadow-[0_6px_38px_rgba(255,255,255,0.28)]">
+        <h1 className="font-cinema whitespace-nowrap font-extrabold leading-none tracking-[0.22em] sm:tracking-[0.28em] lg:tracking-[0.34em] text-[clamp(3.2rem,11vw,9.5rem)] drop-shadow-[0_4px_2px_rgba(0,0,0,0.85)]">
+          <span className="bg-gradient-to-b from-[#fffdf8] via-[#ebe4d4] to-[#b8b0a0] bg-clip-text text-transparent">
             CINE{' '}
           </span>
-          <span className="bg-gradient-to-b from-[#ff414b] via-[#e50914] to-[#99050d] bg-clip-text text-transparent drop-shadow-[0_0_46px_rgba(229,9,20,0.72)]">
+          <span className="bg-gradient-to-b from-[#ff3b45] via-[#e50914] to-[#98050d] bg-clip-text text-transparent">
             GO
           </span>
         </h1>
@@ -168,91 +156,213 @@ export const CinematicIntroView: React.FC<CinematicIntroViewProps> = ({
           aria-hidden="true"
           initial={{ scaleX: 0, opacity: 0 }}
           animate={{
-            scaleX: isRevealed ? 1 : 0,
-            opacity: isRevealed ? 0.9 : 0,
+            scaleX: isReadingOrLater ? 1 : 0,
+            opacity: isReadingOrLater ? 0.85 : 0,
           }}
-          transition={{ duration: 0.95, delay: 0.25, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-4 h-[2px] w-[58vw] max-w-[540px] rounded-full bg-gradient-to-r from-transparent via-[#e50914] via-50% to-transparent shadow-[0_0_24px_rgba(212,168,83,0.45)] transform-gpu"
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          className="mt-4 h-[2px] w-[52vw] max-w-[480px] rounded-full bg-gradient-to-r from-transparent via-[#d4a853] to-transparent transform-gpu"
         />
       </motion.div>
+
+      {/* Torn Cream Paper-Fiber Edge Highlight Along Jagged Cut */}
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 ${
+          isRipping || isFlying ? 'opacity-100' : 'opacity-0'
+        }`}
+      >
+        <path
+          d={SEAM_STROKE_D}
+          fill="none"
+          stroke={side === 'left' ? '#e8dcc8' : '#d8cab2'}
+          strokeWidth="2.2"
+          vectorEffect="non-scaling-stroke"
+          style={{
+            filter: 'drop-shadow(0 0 3px rgba(232,220,200,0.55))',
+          }}
+        />
+      </svg>
     </div>
   );
 
   return (
     <div
-      style={{ perspective: 1400 }}
+      style={{ perspective: 1600 }}
       className={`fixed inset-0 z-50 h-screen w-screen overflow-hidden select-none ${
-        isTearing ? 'pointer-events-none' : ''
+        isFlying ? 'pointer-events-none' : ''
       }`}
     >
-      {/* Left Half: Tears cleanly left down the vertical center revealing Home/App beneath */}
+      {/* Hidden SVG ClipPaths matching exact interlocking paper teeth */}
+      <svg className="absolute h-0 w-0" aria-hidden="true">
+        <defs>
+          <clipPath id="cinego-tear-left" clipPathUnits="objectBoundingBox">
+            <path d={LEFT_PAGE_CLIP_PATH} />
+          </clipPath>
+          <clipPath id="cinego-tear-right" clipPathUnits="objectBoundingBox">
+            <path d={RIGHT_PAGE_CLIP_PATH} />
+          </clipPath>
+        </defs>
+      </svg>
+
+      {/* LEFT TORN PAPER HALF ("CINE") — rips slightly then curls and flies left */}
       <motion.div
-        initial={{ x: '0vw', opacity: 1 }}
-        animate={{
-          x: isTearing ? '-55vw' : '0vw',
-          opacity: isTearing ? 0.92 : 1,
+        initial={{ opacity: 0, scale: 0.94, x: '0vw', y: '0vh', rotateZ: 0, rotateY: 0 }}
+        animate={
+          isFlying
+            ? {
+                opacity: [1, 1, 0.85, 0],
+                scale: [1, 1.04, 0.92, 0.82],
+                x: ['0vw', '-22vw', '-68vw', '-115vw'],
+                y: ['0vh', '-4vh', '-12vh', '-20vh'],
+                rotateZ: [0, -7, -18, -28],
+                rotateY: [0, 18, 42, 62],
+                rotateX: [0, 6, 14, 18],
+              }
+            : isRipping
+            ? {
+                opacity: 1,
+                scale: 1,
+                x: '-1.8vw',
+                y: '0.5vh',
+                rotateZ: -1.4,
+                rotateY: 6,
+                rotateX: 1.5,
+              }
+            : {
+                opacity: 1,
+                scale: 1,
+                x: '0vw',
+                y: '0vh',
+                rotateZ: 0,
+                rotateY: 0,
+                rotateX: 0,
+              }
+        }
+        transition={
+          isFlying
+            ? { duration: 1.35, ease: [0.45, 0, 0.2, 1] }
+            : isRipping
+            ? { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
+            : { duration: 0.65, ease: [0.16, 1, 0.3, 1] }
+        }
+        style={{
+          clipPath: 'url(#cinego-tear-left)',
+          transformOrigin: '15% 85%',
         }}
-        transition={{ duration: 0.92, ease: [0.65, 0, 0.2, 1] }}
-        style={{ clipPath: 'inset(0 49.9% 0 0)' }}
-        className="absolute inset-0 transform-gpu will-change-transform"
+        className="absolute inset-0 transform-gpu will-change-transform drop-shadow-[16px_12px_36px_rgba(0,0,0,0.85)]"
       >
-        {renderScreenContent()}
-        {/* Luminous left tear-edge rim when splitting */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-full w-[3px] bg-gradient-to-b from-transparent via-[#ff3b45] to-transparent transition-opacity duration-200 ${
-            isSlicing ? 'opacity-90' : 'opacity-0'
-          }`}
-        />
+        {renderBookPageSurface('left')}
       </motion.div>
 
-      {/* Right Half: Tears cleanly right down the vertical center revealing Home/App beneath */}
+      {/* RIGHT TORN PAPER HALF ("GO") — rips slightly then curls and flies right */}
       <motion.div
-        initial={{ x: '0vw', opacity: 1 }}
-        animate={{
-          x: isTearing ? '55vw' : '0vw',
-          opacity: isTearing ? 0.92 : 1,
+        initial={{ opacity: 0, scale: 0.94, x: '0vw', y: '0vh', rotateZ: 0, rotateY: 0 }}
+        animate={
+          isFlying
+            ? {
+                opacity: [1, 1, 0.85, 0],
+                scale: [1, 1.05, 0.9, 0.8],
+                x: ['0vw', '24vw', '70vw', '118vw'],
+                y: ['0vh', '3vh', '10vh', '16vh'],
+                rotateZ: [0, 8, 20, 30],
+                rotateY: [0, -18, -44, -64],
+                rotateX: [0, -5, -12, -16],
+              }
+            : isRipping
+            ? {
+                opacity: 1,
+                scale: 1,
+                x: '1.8vw',
+                y: '-0.5vh',
+                rotateZ: 1.6,
+                rotateY: -6,
+                rotateX: -1.5,
+              }
+            : {
+                opacity: 1,
+                scale: 1,
+                x: '0vw',
+                y: '0vh',
+                rotateZ: 0,
+                rotateY: 0,
+                rotateX: 0,
+              }
+        }
+        transition={
+          isFlying
+            ? { duration: 1.38, ease: [0.45, 0, 0.2, 1] }
+            : isRipping
+            ? { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
+            : { duration: 0.65, ease: [0.16, 1, 0.3, 1] }
+        }
+        style={{
+          clipPath: 'url(#cinego-tear-right)',
+          transformOrigin: '85% 85%',
         }}
-        transition={{ duration: 0.92, ease: [0.65, 0, 0.2, 1] }}
-        style={{ clipPath: 'inset(0 0 0 49.9%)' }}
-        className="absolute inset-0 transform-gpu will-change-transform"
+        className="absolute inset-0 transform-gpu will-change-transform drop-shadow-[-16px_12px_36px_rgba(0,0,0,0.85)]"
       >
-        {renderScreenContent()}
-        {/* Luminous right tear-edge rim when splitting */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-1/2 w-[3px] bg-gradient-to-b from-transparent via-[#d4a853] to-transparent transition-opacity duration-200 ${
-            isSlicing ? 'opacity-90' : 'opacity-0'
-          }`}
-        />
+        {renderBookPageSurface('right')}
       </motion.div>
 
-      {/* Vertical Laser Tear Beam Slicing Center Right Before Halves Part */}
-      {isSlicing && (
-        <motion.div
+      {/* Progressive Top-to-Bottom Tear Line Unzipping Down the Paper Fiber Seam */}
+      {isRipping && (
+        <motion.svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
           aria-hidden="true"
-          initial={{ scaleY: 0, opacity: 0 }}
-          animate={{
-            scaleY: 1,
-            opacity: isTearing ? 0 : 1,
-          }}
-          transition={{
-            scaleY: { duration: 0.26, ease: [0.16, 1, 0.3, 1] },
-            opacity: { duration: 0.3 },
-          }}
-          className="pointer-events-none fixed inset-y-0 left-1/2 z-30 w-[2px] -translate-x-1/2 bg-gradient-to-b from-transparent via-white via-50% to-transparent shadow-[0_0_24px_rgba(229,9,20,0.95)] transform-gpu"
-        />
+          className="pointer-events-none fixed inset-0 z-30 h-full w-full"
+        >
+          <motion.path
+            d={SEAM_STROKE_D}
+            fill="none"
+            stroke="#f5e7cc"
+            strokeWidth="3.2"
+            vectorEffect="non-scaling-stroke"
+            initial={{ pathLength: 0, opacity: 1 }}
+            animate={{ pathLength: 1, opacity: [1, 1, 0.3] }}
+            transition={{ duration: 0.62, ease: [0.16, 1, 0.3, 1] }}
+            style={{
+              filter: 'drop-shadow(0 0 8px rgba(229,9,20,0.75))',
+            }}
+          />
+        </motion.svg>
       )}
+
+      {/* Drifting Paper Scraps Fluttering Off the Tear Seam */}
+      {(isRipping || isFlying) &&
+        PAPER_SCRAPS.map((scrap) => (
+          <motion.span
+            key={scrap.id}
+            aria-hidden="true"
+            initial={{ opacity: 0.9, x: 0, y: 0, rotate: 0, scale: 1 }}
+            animate={{
+              opacity: [0.95, 0.85, 0],
+              x: scrap.x,
+              y: scrap.y,
+              rotate: scrap.rot,
+              scale: 0.6,
+            }}
+            transition={{
+              duration: 1.25,
+              delay: scrap.delay,
+              ease: [0.22, 1, 0.36, 1],
+            }}
+            style={{ top: scrap.top, left: '50%' }}
+            className={`pointer-events-none fixed z-30 -translate-x-1/2 rounded-[1px] border border-[#e8dcc8]/40 bg-[#23202a] shadow-md transform-gpu ${scrap.size}`}
+          />
+        ))}
 
       {/* Skip Intro Button */}
       <motion.button
         type="button"
         onClick={onComplete}
         initial={{ opacity: 0 }}
-        animate={{ opacity: isTearing ? 0 : 0.65 }}
+        animate={{ opacity: isFlying ? 0 : 0.7 }}
         whileHover={{ opacity: 1, scale: 1.03 }}
-        transition={{ delay: 0.35, duration: 0.3 }}
-        className="fixed bottom-10 right-6 z-40 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-4 py-2 text-xs uppercase tracking-[0.18em] text-white/85 hover:border-white/35 cursor-pointer"
+        transition={{ delay: 0.3, duration: 0.3 }}
+        className="fixed bottom-10 right-6 z-40 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/50 px-4 py-2 text-xs uppercase tracking-[0.18em] text-white/85 hover:border-white/35 cursor-pointer"
       >
         <span>Skip Intro</span>
         <SkipForward className="h-3.5 w-3.5" />
