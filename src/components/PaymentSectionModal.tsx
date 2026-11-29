@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Users,
   X,
 } from 'lucide-react';
 import { Movie } from '../types/cinema';
@@ -75,8 +76,13 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
   onPaymentSuccess,
 }) => {
   const [selectedApp, setSelectedApp] = useState<PaymentAppOption>('universal');
+  const [splitFriends, setSplitFriends] = useState(1);
+  const [activeFriendIdx, setActiveFriendIdx] = useState(1);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [processing, setProcessing] = useState(false);
+
+  const payablePerScan =
+    splitFriends > 1 ? Math.ceil(totalAmount / splitFriends) : totalAmount;
 
   const txnRef = useMemo(() => {
     const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -88,13 +94,22 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
     const params = new URLSearchParams({
       pa: 'cinego.cinema@okaxis',
       pn: 'CINE GO Cinema',
-      tr: txnRef,
-      tn: `${movie.title} Seats ${seats.join(',')}`,
-      am: totalAmount.toFixed(2),
+      tr: `${txnRef}${splitFriends > 1 ? `F${activeFriendIdx}` : ''}`,
+      tn: `${movie.title} Seats ${seats.join(',')}${
+        splitFriends > 1 ? ` (Share ${activeFriendIdx}/${splitFriends})` : ''
+      }`,
+      am: payablePerScan.toFixed(2),
       cu: 'INR',
     });
     return params.toString();
-  }, [txnRef, movie.title, seats, totalAmount]);
+  }, [
+    txnRef,
+    movie.title,
+    seats,
+    payablePerScan,
+    splitFriends,
+    activeFriendIdx,
+  ]);
 
   // Universal upi://pay QR ensures any phone camera or scanner opens the payment app chooser
   const qrPaymentUri = `upi://pay?${queryParams}`;
@@ -258,8 +273,62 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
                 </p>
 
                 <p className="mt-1 font-mono text-[11px] text-white/45">
-                  UPI ID: cinego.cinema@okaxis · Ref: {txnRef}
+                  UPI ID: cinego.cinema@okaxis · Amount: ₹{payablePerScan}
                 </p>
+
+                {/* Group Split-Fare Toggle */}
+                <div className="mt-3 w-full rounded-lg border border-white/10 bg-black/30 p-2.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 font-medium text-white/85">
+                      <Users className="h-3.5 w-3.5 text-[#d4a853]" />
+                      Split Fare With Friends
+                    </span>
+                    <div className="flex gap-1">
+                      {[1, 2, 3, 4].map((count) => (
+                        <button
+                          key={count}
+                          type="button"
+                          onClick={() => {
+                            setSplitFriends(count);
+                            setActiveFriendIdx(1);
+                          }}
+                          className={`rounded px-2 py-0.5 text-[11px] font-medium cursor-pointer ${
+                            splitFriends === count
+                              ? 'bg-[#e50914] text-white'
+                              : 'bg-white/[0.06] text-white/60 hover:text-white'
+                          }`}
+                        >
+                          {count === 1 ? 'Full' : `÷${count}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {splitFriends > 1 && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span className="text-[#e9c478]">
+                        ₹{payablePerScan} per friend ({splitFriends} shares)
+                      </span>
+                      <div className="flex gap-1">
+                        {Array.from({ length: splitFriends }, (_, i) => i + 1).map(
+                          (idx) => (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => setActiveFriendIdx(idx)}
+                              className={`rounded-full px-2 py-0.5 text-[10px] cursor-pointer ${
+                                activeFriendIdx === idx
+                                  ? 'bg-[#d4a853] text-black font-semibold'
+                                  : 'bg-white/10 text-white/70'
+                              }`}
+                            >
+                              Friend {idx}
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
 
                 {/* Direct Tap Deep Link for mobile browsers */}
                 <a
@@ -314,7 +383,7 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
                     <div className="flex items-center justify-between pt-0.5">
                       <span className="text-white/65">Payable Total</span>
                       <span className="text-xl font-semibold text-[#d4a853]">
-                        ${totalAmount}
+                        ₹{totalAmount}
                       </span>
                     </div>
                   </div>

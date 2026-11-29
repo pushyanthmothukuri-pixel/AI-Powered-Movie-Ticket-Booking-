@@ -28,6 +28,8 @@ interface VerticalPosterGalleryProps {
   onHoverItem: (item: GallerySliceItem | null) => void;
   onSelectItem: (item: GallerySliceItem) => void;
   headerSlot?: React.ReactNode;
+  themePrimary?: string;
+  themeSecondary?: string;
 }
 
 export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
@@ -39,6 +41,8 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
   onHoverItem,
   onSelectItem,
   headerSlot,
+  themePrimary = '#e50914',
+  themeSecondary = '#d4a853',
 }) => {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
 
@@ -54,12 +58,25 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ opacity: 0, y: 14, scale: 0.985, filter: 'blur(6px)' }}
+      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
+      exit={{ opacity: 0, y: -12, scale: 1.015, filter: 'blur(6px)' }}
+      transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
       className="relative z-10 flex h-full w-full flex-col justify-center px-4 pt-[94px] pb-[78px] md:pb-8 md:pl-[108px] md:pr-8 lg:pl-[264px] lg:pr-[60px] xl:pr-[210px]"
     >
+      {/* Theme-colored top loading light sweep */}
+      <motion.div
+        aria-hidden="true"
+        initial={{ scaleX: 0, opacity: 0.95 }}
+        animate={{ scaleX: 1, opacity: 0 }}
+        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+        style={{
+          transformOrigin: 'left center',
+          background: `linear-gradient(90deg, ${themePrimary}, ${themeSecondary}, transparent)`,
+        }}
+        className="pointer-events-none fixed top-0 left-0 right-0 z-40 h-[2px]"
+      />
+
       {headerSlot}
 
       {/* Subtle context breadcrumb when drilling into a category or filtered view */}
@@ -130,15 +147,17 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
               onMouseEnter={() => handleMouseEnter(item)}
               onFocus={() => handleMouseEnter(item)}
               onBlur={handleMouseLeave}
-              initial={{ opacity: 0, y: item.staggerY + 28 }}
+              initial={{ opacity: 0, y: item.staggerY + 34, filter: 'blur(8px)' }}
               animate={{
                 opacity: isNeighborDimmed ? 0.56 : 1,
                 y: isHovered ? Math.round(item.staggerY * 0.35) : item.staggerY,
                 flexGrow: isHovered ? 2.55 : hasAnyHover ? 0.84 : 1,
                 scale: neighborScale,
+                filter: 'blur(0px)',
               }}
               transition={{
-                duration: 0.48,
+                duration: 0.52,
+                delay: hoveredId === null ? index * 0.035 : 0,
                 ease: [0.22, 1, 0.36, 1],
                 opacity: { duration: 0.35 },
               }}
@@ -146,13 +165,28 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
                 height: `${baseHeightPct}%`,
                 flexBasis: 0,
               }}
-              className={`group relative min-w-[54px] overflow-hidden rounded-[3px] bg-[#14141a] text-left cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/60 ${
+              className={`group relative min-w-[54px] overflow-hidden rounded-[4px] bg-[#14141a] text-left cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/60 ${
                 isHovered
-                  ? 'z-20 shadow-[0_28px_70px_rgba(0,0,0,0.85)] ring-1 ring-white/20'
+                  ? 'z-20 shadow-[0_28px_70px_rgba(0,0,0,0.85)] ring-1 ring-white/25'
                   : 'z-10 shadow-[0_14px_35px_rgba(0,0,0,0.55)]'
               }`}
               aria-label={`${item.title}${item.subtitle ? ` — ${item.subtitle}` : ''}`}
             >
+              {/* Theme-matched curtain shimmer loading wash on mount */}
+              <motion.div
+                aria-hidden="true"
+                initial={{ y: '-100%', opacity: 0.85 }}
+                animate={{ y: '120%', opacity: 0 }}
+                transition={{
+                  duration: 0.78,
+                  delay: 0.08 + index * 0.05,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                style={{
+                  background: `linear-gradient(180deg, transparent 0%, ${themePrimary}55 50%, ${themeSecondary}40 80%, transparent 100%)`,
+                }}
+                className="pointer-events-none absolute inset-0 z-20"
+              />
               {/* Poster Artwork */}
               <img
                 src={item.poster}

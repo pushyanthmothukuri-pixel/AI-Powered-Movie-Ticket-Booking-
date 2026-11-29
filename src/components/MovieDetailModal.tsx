@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { Movie } from '../types/cinema';
+import { TrailerPlayerModal } from './TrailerPlayerModal';
 
 interface MovieDetailModalProps {
   movie: Movie | null;
@@ -254,82 +255,16 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
               </div>
             </div>
 
-            {/* Embedded Cinematic Trailer Preview Modal */}
-            <AnimatePresence>
-              {trailerOpen && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="absolute inset-0 z-30 flex items-center justify-center bg-black/92 p-5 backdrop-blur-xl"
-                >
-                  <div className="relative w-full max-w-2xl overflow-hidden rounded-xl border border-white/15 bg-[#0a0a0e] shadow-2xl">
-                    <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white">
-                          {movie.title} — Official Teaser
-                        </p>
-                        <p className="text-[11px] text-white/45">
-                          {movie.trailerPreviewTagline}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => setTrailerOpen(false)}
-                        className="rounded-full p-1.5 text-white/60 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-                        aria-label="Close trailer"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-
-                    {/* Animated Cinematic Trailer Stage */}
-                    <div className="relative aspect-video w-full overflow-hidden bg-black">
-                      <motion.img
-                        src={movie.backdrop}
-                        alt={movie.title}
-                        animate={{ scale: [1.02, 1.12, 1.04] }}
-                        transition={{
-                          duration: 14,
-                          repeat: Infinity,
-                          repeatType: 'reverse',
-                          ease: 'easeInOut',
-                        }}
-                        className="h-full w-full object-cover brightness-75"
-                      />
-                      {/* Widescreen cinema letterbox bars */}
-                      <div className="pointer-events-none absolute top-0 inset-x-0 h-7 bg-black" />
-                      <div className="pointer-events-none absolute bottom-0 inset-x-0 h-7 bg-black" />
-                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 px-6 text-center">
-                        <motion.span
-                          initial={{ opacity: 0, letterSpacing: '0.2em' }}
-                          animate={{ opacity: 1, letterSpacing: '0.35em' }}
-                          transition={{ duration: 1.2 }}
-                          className="text-[10px] uppercase text-[#d4a853]"
-                        >
-                          CINE GO EXCLUSIVE PREVIEW
-                        </motion.span>
-                        <h3 className="mt-2 font-display text-4xl sm:text-5xl tracking-[0.12em] text-white drop-shadow-lg">
-                          {movie.title}
-                        </h3>
-                        <p className="mt-2 max-w-md text-xs text-white/75">
-                          {movie.trailerPreviewTagline}
-                        </p>
-                        <button
-                          onClick={() => {
-                            setTrailerOpen(false);
-                            onBookTickets(movie);
-                          }}
-                          className="mt-5 flex items-center gap-2 rounded-full bg-[#e50914] px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white hover:bg-[#f6121d] transition-colors cursor-pointer"
-                        >
-                          <Ticket className="h-3.5 w-3.5" />
-                          Book Screening Now
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <TrailerPlayerModal
+              movie={movie}
+              isOpen={trailerOpen}
+              onClose={() => setTrailerOpen(false)}
+              bookLabel="Book Screening Now"
+              onBookAction={() => {
+                setTrailerOpen(false);
+                onBookTickets(movie);
+              }}
+            />
           </motion.div>
         </motion.div>
       )}

@@ -5,6 +5,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Download,
   MapPin,
   QrCode,
   ScanLine,
@@ -24,8 +25,8 @@ export function buildTicketQrPayload(booking: BookingRecord): string {
     `SHOWTIME: ${booking.time}`,
     `FORMAT: ${booking.format}`,
     `SEATS: ${booking.seats.join(', ')}`,
-    `TOTAL: $${booking.totalAmount}`,
-    'STATUS: CONFIRMED',
+    `TOTAL: ₹${booking.totalAmount}`,
+    `STATUS: ${(booking.ticketStatus ?? 'confirmed').toUpperCase()}`,
   ].join('\n');
 }
 
@@ -84,6 +85,85 @@ export const QrCodeImage: React.FC<QrCodeImageProps> = ({
     />
   );
 };
+
+async function downloadTicketPng(booking: BookingRecord): Promise<void> {
+  const payload = buildTicketQrPayload(booking);
+  const qrUrl = await QRCode.toDataURL(payload, {
+    width: 320,
+    margin: 2,
+    errorCorrectionLevel: 'M',
+    color: { dark: '#09090c', light: '#f7f7fa' },
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 760;
+  canvas.height = 420;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  // Charcoal pass card background
+  ctx.fillStyle = '#0d0d13';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+
+  // Header brand
+  ctx.fillStyle = '#e50914';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText('CINE GO', 36, 62);
+
+  ctx.fillStyle = '#d4a853';
+  ctx.font = '600 14px sans-serif';
+  ctx.fillText(
+    `${booking.format.toUpperCase()}  ·  PASS ${booking.ticketCode}`,
+    36,
+    92
+  );
+
+  // Movie title & details
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 28px sans-serif';
+  ctx.fillText(booking.movieTitle, 36, 152);
+
+  ctx.fillStyle = '#b4b4c0';
+  ctx.font = '18px sans-serif';
+  ctx.fillText(`${booking.theatreName} (${booking.location})`, 36, 188);
+  ctx.fillText(`${booking.dateLabel}  ·  Showtime: ${booking.time}`, 36, 224);
+
+  ctx.fillStyle = '#d4a853';
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText(`Seats: ${booking.seats.join(', ')}`, 36, 276);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '600 20px sans-serif';
+  ctx.fillText(`Total Paid: ₹${booking.totalAmount}`, 36, 318);
+
+  ctx.fillStyle = '#6ee7b7';
+  ctx.font = '14px sans-serif';
+  ctx.fillText(
+    `Status: ${(booking.ticketStatus ?? 'confirmed').toUpperCase()}`,
+    36,
+    366
+  );
+
+  // Draw QR code on right side
+  const qrImg = new Image();
+  qrImg.onload = () => {
+    ctx.fillStyle = '#f7f7fa';
+    ctx.fillRect(468, 72, 248, 248);
+    ctx.drawImage(qrImg, 480, 84, 224, 224);
+    ctx.fillStyle = '#9ca3af';
+    ctx.font = '13px sans-serif';
+    ctx.fillText('SCAN AT CINEMA GATE', 515, 348);
+
+    const link = document.createElement('a');
+    link.download = `CINEGO-${booking.ticketCode}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  };
+  qrImg.src = qrUrl;
+}
 
 interface TicketQrModalProps {
   booking: BookingRecord | null;
@@ -146,12 +226,14 @@ export const TicketQrModal: React.FC<TicketQrModalProps> = ({
               />
               <div className="min-w-0 flex-1 pr-7">
                 <div className="flex items-center gap-2">
-                  <span className="rounded-sm bg-[#e50914] px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.18em] text-white">
+                  <span className="rounded-sm bg-[#e50914] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-white">
                     {booking.format}
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-400">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
                     <CheckCircle2 className="h-3 w-3" />
-                    Confirmed
+                    {booking.ticketStatus === 'admitted'
+                      ? 'Admitted'
+                      : 'Confirmed'}
                   </span>
                 </div>
                 <h2 className="mt-1.5 truncate font-display text-2xl tracking-[0.06em] text-white">
@@ -211,7 +293,6 @@ export const TicketQrModal: React.FC<TicketQrModalProps> = ({
               <div className="relative rounded-xl border border-white/15 bg-[#f7f7fa] p-3 shadow-[0_14px_40px_rgba(0,0,0,0.55)]">
                 <QrCodeImage booking={booking} size={172} />
 
-                {/* Subtle animated scanner line */}
                 <motion.div
                   aria-hidden="true"
                   animate={{ top: ['12%', '84%', '12%'] }}
@@ -225,35 +306,42 @@ export const TicketQrModal: React.FC<TicketQrModalProps> = ({
               </div>
 
               <div className="mt-3 flex items-center gap-2">
-                <span className="text-[10px] uppercase tracking-[0.2em] text-white/40">
+                <span className="text-[11px] uppercase tracking-[0.18em] text-white/45">
                   Pass ID:
                 </span>
                 <span className="font-mono text-xs font-semibold tracking-[0.16em] text-white">
                   {booking.ticketCode}
                 </span>
                 <span className="text-xs text-[#d4a853] font-medium">
-                  · ${booking.totalAmount}
+                  · ₹{booking.totalAmount}
                 </span>
               </div>
 
-              <p className="mt-1.5 text-[11px] text-white/50">
-                Scan this QR at the cinema gate or with any camera to view your
-                booking details.
+              <p className="mt-1.5 text-[11.5px] text-white/55">
+                Scan this QR at the cinema gate or download your E-Ticket pass.
               </p>
 
-              {/* Toggle to preview decoded QR scanner output directly */}
-              <button
-                type="button"
-                onClick={() => setScanPreviewOpen((prev) => !prev)}
-                className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[10.5px] font-medium text-white/75 hover:border-white/25 hover:text-white transition-colors cursor-pointer"
-              >
-                <ScanLine className="h-3.5 w-3.5 text-[#d4a853]" />
-                <span>
-                  {scanPreviewOpen
-                    ? 'Hide Scanned Output'
-                    : 'Preview Scanned Ticket Data'}
-                </span>
-              </button>
+              <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void downloadTicketPng(booking)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#e50914] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#f6121d] transition-colors cursor-pointer"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Download E-Ticket</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setScanPreviewOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-white/80 hover:border-white/25 hover:text-white transition-colors cursor-pointer"
+                >
+                  <ScanLine className="h-3.5 w-3.5 text-[#d4a853]" />
+                  <span>
+                    {scanPreviewOpen ? 'Hide Data' : 'Preview QR Data'}
+                  </span>
+                </button>
+              </div>
 
               <AnimatePresence>
                 {scanPreviewOpen && (

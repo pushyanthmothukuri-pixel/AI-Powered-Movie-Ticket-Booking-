@@ -57,3 +57,33 @@
 .cine-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.28);
 }
+
+@property --cine-halo-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes cine-halo-rotate {
+  from {
+    --cine-halo-angle: 0deg;
+  }
+  to {
+    --cine-halo-angle: 360deg;
+  }
+}
+
+.cine-edge-halo {
+  background: conic-gradient(
+    from var(--cine-halo-angle),
+    #00e5ff 0deg,
+    #4f7cff 65deg,
+    #b845ff 135deg,
+    #e50914 205deg,
+    #f6b85c 265deg,
+    #ffffff 305deg,
+    #00e5ff 360deg
+  );
+  animation: cine-halo-rotate 4.8s linear infinite;
+}
+

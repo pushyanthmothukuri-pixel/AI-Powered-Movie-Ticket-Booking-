@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CATEGORIES, MOVIES } from './data/movies';
 import {
@@ -20,15 +20,64 @@ import {
   VerticalPosterGallery,
 } from './components/VerticalPosterGallery';
 import { HomeConciergeBar } from './components/HomeConciergeBar';
-import { SearchOverlay } from './components/SearchOverlay';
-import { MovieDetailModal } from './components/MovieDetailModal';
-import { BookingSessionView } from './components/BookingSessionView';
-import {
-  MyBookingsView,
-  MyListView,
-} from './components/BookingsAndListView';
-import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { OtpLoginView } from './components/OtpLoginView';
+import { CinematicIntroView } from './components/CinematicIntroView';
+import { resolveCinemaTheme } from './utils/theme';
+import {
+  cancelBookingInDb,
+  createBookingInDb,
+  fetchUserBookingsFromDb,
+  fetchWatchlistFromDb,
+  syncUserOnLogin,
+  toggleWatchlistInDb,
+  updateUserPreferencesInDb,
+} from './services/database';
+import {
+  AuthUser,
+  getMeApi,
+  getStoredToken,
+  googleAuthApi,
+  listMoviesApi,
+  setStoredToken,
+} from './services/api';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+
+// Lazy-loaded heavy views & modals for smaller initial JS chunk
+const SearchOverlay = lazy(() =>
+  import('./components/SearchOverlay').then((m) => ({
+    default: m.SearchOverlay,
+  }))
+);
+const MovieDetailModal = lazy(() =>
+  import('./components/MovieDetailModal').then((m) => ({
+    default: m.MovieDetailModal,
+  }))
+);
+const BookingSessionView = lazy(() =>
+  import('./components/BookingSessionView').then((m) => ({
+    default: m.BookingSessionView,
+  }))
+);
+const MyBookingsView = lazy(() =>
+  import('./components/BookingsAndListView').then((m) => ({
+    default: m.MyBookingsView,
+  }))
+);
+const MyListView = lazy(() =>
+  import('./components/BookingsAndListView').then((m) => ({
+    default: m.MyListView,
+  }))
+);
+const AccountSettingsModal = lazy(() =>
+  import('./components/AccountSettingsModal').then((m) => ({
+    default: m.AccountSettingsModal,
+  }))
+);
+const AdminPortalView = lazy(() =>
+  import('./components/AdminPortalView').then((m) => ({
+    default: m.AdminPortalView,
+  }))
+);
 
 interface BookingPreset {
   movie: Movie;
@@ -38,8 +87,12 @@ interface BookingPreset {
 }
 
 export function App() {
+  const [showIntro, setShowIntro] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [userPhone, setUserPhone] = useState('');
+  const [userKey, setUserKey] = useState('');
+
+  const [catalogMovies, setCatalogMovies] = useState<Movie[]>(MOVIES);
+  const [toast, setToast] = useState<string | null>(null);
 
   const [activeSection, setActiveSection] = useState<NavSection>('home');
   const [selectedCategoryId, setSelectedCategoryId] =
@@ -56,6 +109,7 @@ export function App() {
     null
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
 
   const [userName, setUserName] = useState('Jeremy Soul');
   const [preferredFormat, setPreferredFormat] = useState('IMAX 2D');
@@ -73,15 +127,116 @@ export function App() {
       poster: '/posters/scifi.jpg',
       theatreName: 'CINE GO Luxe IMAX',
       location: 'Indiranagar Luxe',
-      dateLabel: 'Today, Nov 25',
+      dateLabel: 'Today, Nov 29',
       time: '21:10',
       format: 'IMAX 2D',
       seats: ['G8', 'G9'],
-      totalAmount: 40,
+      totalAmount: 989,
       bookedAt: '16:20',
       ticketCode: 'CG-8492A',
+      ticketStatus: 'confirmed',
     },
   ]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  // Fetch custom admin movies from FastAPI SQLite & restore saved session
+  useEffect(() => {
+    let active = true;
+
+    const loadDbMovies = async () => {
+      try {
+        const dbMovies = await listMoviesApi();
+        if (!active || dbMovies.length === 0) return;
+        setCatalogMovies((prev) => {
+          const existingIds = new Set(prev.map((m) => m.id));
+          const additions = dbMovies
+            .filter((m) => !existingIds.has(m.id))
+            .map((m) => ({
+              ...m,
+              cast: [{ name: 'Featured Cast', role: 'Starring' }],
+              aiInsight: `${m.rating}/10 · Added via CINE GO Admin Studio.`,
+              trailerPreviewTagline: `Experience ${m.title} in ${m.formats[0] ?? 'IMAX 2D'}.`,
+              staggerY: -10,
+              ambientColor: 'rgba(229, 9, 20, 0.22)',
+            }));
+          return additions.length > 0 ? [...additions, ...prev] : prev;
+        });
+      } catch {
+        // Fallback cleanly to local catalog if FastAPI isn't running
+      }
+    };
+
+    const hydrateUserData = async (key: string, name: string, fmt: string) => {
+      if (!active) return;
+      setUserKey(key);
+      setUserName(name);
+      setPreferredFormat(fmt);
+      setIsAuthenticated(true);
+
+      const dbBookings = await fetchUserBookingsFromDb(key);
+      if (active && dbBookings !== null) {
+        setBookings(dbBookings);
+      }
+      const dbWatchlist = await fetchWatchlistFromDb(key);
+      if (active && dbWatchlist !== null) {
+        setMyListIds(dbWatchlist);
+      }
+    };
+
+    const restore = async () => {
+      void loadDbMovies();
+
+      if (getStoredToken()) {
+        try {
+          const { user } = await getMeApi();
+          await hydrateUserData(
+            user.userKey,
+            user.displayName,
+            user.preferredFormat
+          );
+          return;
+        } catch {
+          setStoredToken(null);
+        }
+      }
+
+      if (isSupabaseConfigured && supabase) {
+        try {
+          const { data } = await supabase.auth.getSession();
+          const email = data?.session?.user?.email;
+          if (email) {
+            const fullName =
+              (data.session?.user?.user_metadata?.full_name as string) ||
+              email.split('@')[0];
+            try {
+              const res = await googleAuthApi(email, fullName);
+              setStoredToken(res.token);
+              await hydrateUserData(
+                res.user.userKey,
+                res.user.displayName,
+                res.user.preferredFormat
+              );
+            } catch {
+              await hydrateUserData(`google:${email}`, fullName, 'IMAX 2D');
+            }
+          }
+        } catch {
+          // Ignore session lookup error
+        }
+      }
+    };
+
+    void restore();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Distinguish HOME (AI Spotlight & Now Showing movies near user) from CATEGORIES (8 genre portals)
   const galleryItems: GallerySliceItem[] = useMemo(() => {
@@ -101,19 +256,21 @@ export function App() {
       }));
     }
 
-    let filtered = MOVIES;
+    let filtered = catalogMovies;
     if (selectedCategoryId) {
-      filtered = MOVIES.filter((m) => m.categoryId === selectedCategoryId);
+      filtered = catalogMovies.filter(
+        (m) => m.categoryId === selectedCategoryId
+      );
     } else if (activeSection === 'home') {
-      // Home displays curated AI Spotlight films playing nearby
-      filtered = MOVIES.filter((m) => m.status === 'now-showing');
+      filtered = catalogMovies
+        .filter((m) => m.status === 'now-showing')
+        .slice(0, 8);
     } else if (activeSection === 'now-showing') {
-      filtered = MOVIES.filter((m) => m.status === 'now-showing');
+      filtered = catalogMovies.filter((m) => m.status === 'now-showing');
     } else if (activeSection === 'coming-soon') {
-      filtered = MOVIES.filter((m) => m.status === 'coming-soon');
+      filtered = catalogMovies.filter((m) => m.status === 'coming-soon');
     } else if (activeSection === 'movies') {
-      // Movies highlights all premieres & top-rated catalog (mix of now-showing & coming-soon)
-      filtered = [...MOVIES]
+      filtered = [...catalogMovies]
         .sort((a, b) => b.rating - a.rating)
         .slice(0, 8);
     }
@@ -132,14 +289,13 @@ export function App() {
       duration: m.duration,
       movieRef: m,
     }));
-  }, [activeSection, selectedCategoryId]);
+  }, [activeSection, selectedCategoryId, catalogMovies]);
 
   const activeCategoryObj = useMemo(
     () => CATEGORIES.find((c) => c.id === selectedCategoryId) ?? null,
     [selectedCategoryId]
   );
 
-  // Determine reactive ambient backdrop
   const backdropImage =
     bookingPreset?.movie.backdrop ??
     detailMovie?.backdrop ??
@@ -174,11 +330,12 @@ export function App() {
   };
 
   const handleToggleMyList = (movieId: string) => {
+    const shouldAdd = !myListIds.includes(movieId);
     setMyListIds((prev) =>
-      prev.includes(movieId)
-        ? prev.filter((id) => id !== movieId)
-        : [...prev, movieId]
+      shouldAdd ? [...prev, movieId] : prev.filter((id) => id !== movieId)
     );
+    showToast(shouldAdd ? 'Saved to My List' : 'Removed from My List');
+    void toggleWatchlistInDb(userKey, movieId, shouldAdd);
   };
 
   const handleReserveAiPick = (movie: Movie, pick: AiTheatrePick) => {
@@ -191,8 +348,8 @@ export function App() {
   };
 
   const myListMovies = useMemo(
-    () => MOVIES.filter((m) => myListIds.includes(m.id)),
-    [myListIds]
+    () => catalogMovies.filter((m) => myListIds.includes(m.id)),
+    [myListIds, catalogMovies]
   );
 
   const galleryHeading = useMemo(() => {
@@ -217,18 +374,48 @@ export function App() {
     return undefined;
   }, [activeCategoryObj, activeSection, preferredFormat, location.city]);
 
+  const activeTheme = useMemo(
+    () => resolveCinemaTheme(activeSection, selectedCategoryId),
+    [activeSection, selectedCategoryId]
+  );
+
   const stageKey = `${activeSection}-${selectedCategoryId ?? 'root'}`;
 
   return (
     <AnimatePresence mode="wait">
-      {!isAuthenticated ? (
+      {showIntro ? (
+        <CinematicIntroView
+          key="cine-go-intro"
+          onComplete={() => setShowIntro(false)}
+        />
+      ) : !isAuthenticated ? (
         <OtpLoginView
           key="otp-login-gate"
-          onSuccess={(phoneDisplay) => {
-            setUserPhone(phoneDisplay);
+          onSuccess={(authUser: AuthUser) => {
+            setUserKey(authUser.userKey);
+            setUserName(authUser.displayName);
+            setPreferredFormat(authUser.preferredFormat);
             setActiveSection('home');
             setSelectedCategoryId(null);
             setIsAuthenticated(true);
+
+            void (async () => {
+              const profile = await syncUserOnLogin(authUser.userKey);
+              if (profile && !getStoredToken()) {
+                setUserName(profile.displayName);
+                setPreferredFormat(profile.preferredFormat);
+              }
+              const dbBookings = await fetchUserBookingsFromDb(
+                authUser.userKey
+              );
+              if (dbBookings !== null) {
+                setBookings(dbBookings);
+              }
+              const dbWatchlist = await fetchWatchlistFromDb(authUser.userKey);
+              if (dbWatchlist !== null) {
+                setMyListIds(dbWatchlist);
+              }
+            })();
           }}
         />
       ) : (
@@ -240,10 +427,14 @@ export function App() {
           transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
           className="relative h-screen w-screen overflow-hidden bg-[#09090c] text-[#f3f3f6]"
         >
-          {/* Full-viewport atmospheric dark background */}
+          {/* Full-viewport atmospheric dark background with drifting CINE GO watermark */}
           <AmbientBackdrop
             imageSrc={backdropImage}
             ambientTint={ambientTint}
+            themePrimary={activeTheme.primary}
+            themeSecondary={activeTheme.secondary}
+            themeAmbientRgba={activeTheme.ambientRgba}
+            themeSecondaryRgba={activeTheme.secondaryRgba}
           />
 
           {/* Minimal Left Sidebar Navigation */}
@@ -253,6 +444,7 @@ export function App() {
             onOpenSearch={() => setSearchOpen(true)}
             bookingsCount={bookings.length}
             myListCount={myListIds.length}
+            themePrimary={activeTheme.primary}
           />
 
           {/* Centered CINE GO Wordmark & Top-Right User Profile */}
@@ -261,146 +453,233 @@ export function App() {
             onOpenSearch={() => setSearchOpen(true)}
             onSelectSection={handleSelectNavSection}
             onOpenAccountSettings={() => setSettingsOpen(true)}
+            onOpenAdminStudio={() => setAdminOpen(true)}
             userName={userName}
             isSignedIn={isAuthenticated}
             onToggleSignIn={() => {
+              setStoredToken(null);
+              if (isSupabaseConfigured && supabase) {
+                void supabase.auth.signOut();
+              }
               setIsAuthenticated(false);
+              setUserKey('');
               setBookingPreset(null);
               setDetailMovie(null);
             }}
           />
 
-          {/* Main Content Stage with smooth AnimatePresence transitions across sidebar states */}
+          {/* Main Content Stage */}
           <main className="relative h-full w-full">
-            <AnimatePresence mode="wait">
-              {activeSection === 'my-bookings' ? (
-                <motion.div
-                  key="stage-my-bookings"
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                  className="h-full w-full"
-                >
-                  <MyBookingsView
-                    bookings={bookings}
-                    onCancelBooking={(id) =>
-                      setBookings((prev) => prev.filter((b) => b.id !== id))
-                    }
-                    onExploreNowShowing={() =>
-                      handleSelectNavSection('now-showing')
+            <Suspense fallback={null}>
+              <AnimatePresence mode="wait">
+                {activeSection === 'my-bookings' ? (
+                  <motion.div
+                    key="stage-my-bookings"
+                    initial={{
+                      opacity: 0,
+                      y: 16,
+                      scale: 0.985,
+                      filter: 'blur(6px)',
+                    }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      filter: 'blur(0px)',
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: -12,
+                      scale: 1.015,
+                      filter: 'blur(6px)',
+                    }}
+                    transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                    className="relative h-full w-full"
+                  >
+                    <MyBookingsView
+                      bookings={bookings}
+                      onCancelBooking={(id) => {
+                        setBookings((prev) => prev.filter((b) => b.id !== id));
+                        showToast('Booking cancelled & seats released');
+                        void cancelBookingInDb(id);
+                      }}
+                      onExploreNowShowing={() =>
+                        handleSelectNavSection('now-showing')
+                      }
+                    />
+                  </motion.div>
+                ) : activeSection === 'my-list' ? (
+                  <motion.div
+                    key="stage-my-list"
+                    initial={{
+                      opacity: 0,
+                      y: 16,
+                      scale: 0.985,
+                      filter: 'blur(6px)',
+                    }}
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: 1,
+                      filter: 'blur(0px)',
+                    }}
+                    exit={{
+                      opacity: 0,
+                      y: -12,
+                      scale: 1.015,
+                      filter: 'blur(6px)',
+                    }}
+                    transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+                    className="relative h-full w-full"
+                  >
+                    <MyListView
+                      movies={myListMovies}
+                      onSelectMovie={(m) => setDetailMovie(m)}
+                      onRemoveFromList={(id) => handleToggleMyList(id)}
+                      onExploreMovies={() => handleSelectNavSection('movies')}
+                    />
+                  </motion.div>
+                ) : (
+                  <VerticalPosterGallery
+                    key={stageKey}
+                    items={galleryItems}
+                    heading={galleryHeading}
+                    subheading={gallerySubheading}
+                    canGoBack={selectedCategoryId !== null}
+                    onGoBack={() => setSelectedCategoryId(null)}
+                    onHoverItem={setHoveredSlice}
+                    onSelectItem={handleSelectGalleryItem}
+                    themePrimary={activeTheme.primary}
+                    themeSecondary={activeTheme.secondary}
+                    headerSlot={
+                      activeSection === 'home' &&
+                      selectedCategoryId === null ? (
+                        <HomeConciergeBar
+                          location={location}
+                          onChangeLocation={setLocation}
+                          preferredFormat={preferredFormat}
+                          onSelectMovieDetails={(m) => setDetailMovie(m)}
+                          onReserveAiPick={handleReserveAiPick}
+                          onReturnHome={() => {
+                            setActiveSection('home');
+                            setSelectedCategoryId(null);
+                          }}
+                          onNavigateHint={(hint) => {
+                            if (hint === 'open-bookings') {
+                              handleSelectNavSection('my-bookings');
+                            } else if (hint === 'open-mylist') {
+                              handleSelectNavSection('my-list');
+                            } else {
+                              handleSelectNavSection('coming-soon');
+                            }
+                          }}
+                        />
+                      ) : undefined
                     }
                   />
-                </motion.div>
-              ) : activeSection === 'my-list' ? (
-                <motion.div
-                  key="stage-my-list"
-                  initial={{ opacity: 0, y: 14 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-                  className="h-full w-full"
-                >
-                  <MyListView
-                    movies={myListMovies}
-                    onSelectMovie={(m) => setDetailMovie(m)}
-                    onRemoveFromList={(id) => handleToggleMyList(id)}
-                    onExploreMovies={() => handleSelectNavSection('movies')}
-                  />
-                </motion.div>
-              ) : (
-                <VerticalPosterGallery
-                  key={stageKey}
-                  items={galleryItems}
-                  heading={galleryHeading}
-                  subheading={gallerySubheading}
-                  canGoBack={selectedCategoryId !== null}
-                  onGoBack={() => setSelectedCategoryId(null)}
-                  onHoverItem={setHoveredSlice}
-                  onSelectItem={handleSelectGalleryItem}
-                  headerSlot={
-                    activeSection === 'home' && selectedCategoryId === null ? (
-                      <HomeConciergeBar
-                        location={location}
-                        onChangeLocation={setLocation}
-                        preferredFormat={preferredFormat}
-                        onSelectMovieDetails={(m) => setDetailMovie(m)}
-                        onReserveAiPick={handleReserveAiPick}
-                        onReturnHome={() => {
-                          setActiveSection('home');
-                          setSelectedCategoryId(null);
-                        }}
-                        onNavigateHint={(hint) => {
-                          if (hint === 'open-bookings') {
-                            handleSelectNavSection('my-bookings');
-                          } else if (hint === 'open-mylist') {
-                            handleSelectNavSection('my-list');
-                          } else {
-                            handleSelectNavSection('coming-soon');
-                          }
-                        }}
-                      />
-                    ) : undefined
-                  }
-                />
-              )}
-            </AnimatePresence>
+                )}
+              </AnimatePresence>
+            </Suspense>
           </main>
 
-          {/* Search Interface */}
-          <SearchOverlay
-            isOpen={searchOpen}
-            onClose={() => setSearchOpen(false)}
-            onSelectMovie={(movie) => setDetailMovie(movie)}
-          />
-
-          {/* Cinematic Movie Details Experience */}
-          <MovieDetailModal
-            movie={detailMovie}
-            isInMyList={
-              detailMovie ? myListIds.includes(detailMovie.id) : false
-            }
-            onToggleMyList={handleToggleMyList}
-            onClose={() => setDetailMovie(null)}
-            onBookTickets={(movie) => {
-              setBookingPreset({ movie });
-              setDetailMovie(null);
-            }}
-          />
-
-          {/* Full-Screen Seamless Ticket Booking Session */}
+          {/* Toast Feedback Banner */}
           <AnimatePresence>
-            {bookingPreset && (
-              <BookingSessionView
-                movie={bookingPreset.movie}
-                location={location}
-                userName={userPhone ? `${userName}` : userName}
-                isSignedIn={isAuthenticated}
-                preferredFormat={preferredFormat}
-                initialTheatreId={bookingPreset.theatreId}
-                initialShowtimeId={bookingPreset.showtimeId}
-                initialSeats={bookingPreset.seats}
-                onBack={() => setBookingPreset(null)}
-                onConfirmBooking={(newBooking) =>
-                  setBookings((prev) => [newBooking, ...prev])
-                }
-                onViewMyBookings={() => {
-                  setBookingPreset(null);
-                  setActiveSection('my-bookings');
-                }}
-              />
+            {toast && (
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 12 }}
+                className="fixed bottom-20 md:bottom-6 right-6 z-50 rounded-full border border-white/15 bg-[#12121a]/95 px-4 py-2 text-xs font-medium text-white shadow-2xl backdrop-blur-xl"
+              >
+                {toast}
+              </motion.div>
             )}
           </AnimatePresence>
 
-          {/* Account Settings Modal */}
-          <AccountSettingsModal
-            isOpen={settingsOpen}
-            onClose={() => setSettingsOpen(false)}
-            userName={userName}
-            onUpdateUserName={setUserName}
-            preferredFormat={preferredFormat}
-            onUpdatePreferredFormat={setPreferredFormat}
-          />
+          {/* Lazy-Loaded Modals & Flows */}
+          <Suspense fallback={null}>
+            <SearchOverlay
+              isOpen={searchOpen}
+              onClose={() => setSearchOpen(false)}
+              onSelectMovie={(movie) => setDetailMovie(movie)}
+            />
+
+            <MovieDetailModal
+              movie={detailMovie}
+              isInMyList={
+                detailMovie ? myListIds.includes(detailMovie.id) : false
+              }
+              onToggleMyList={handleToggleMyList}
+              onClose={() => setDetailMovie(null)}
+              onBookTickets={(movie) => {
+                setBookingPreset({ movie });
+                setDetailMovie(null);
+              }}
+            />
+
+            <AnimatePresence>
+              {bookingPreset && (
+                <BookingSessionView
+                  movie={bookingPreset.movie}
+                  location={location}
+                  userName={userName}
+                  isSignedIn={isAuthenticated}
+                  preferredFormat={preferredFormat}
+                  initialTheatreId={bookingPreset.theatreId}
+                  initialShowtimeId={bookingPreset.showtimeId}
+                  initialSeats={bookingPreset.seats}
+                  onBack={() => setBookingPreset(null)}
+                  onConfirmBooking={async (newBooking, theatreId) => {
+                    const saved = await createBookingInDb(
+                      userKey,
+                      theatreId,
+                      newBooking
+                    );
+                    setBookings((prev) => [saved, ...prev]);
+                    showToast(`Ticket ${saved.ticketCode} confirmed!`);
+                  }}
+                  onViewMyBookings={() => {
+                    setBookingPreset(null);
+                    setActiveSection('my-bookings');
+                  }}
+                />
+              )}
+            </AnimatePresence>
+
+            <AccountSettingsModal
+              isOpen={settingsOpen}
+              onClose={() => setSettingsOpen(false)}
+              userName={userName}
+              onUpdateUserName={(name) => {
+                setUserName(name);
+                showToast('Preferences saved');
+                void updateUserPreferencesInDb(userKey, name, preferredFormat);
+              }}
+              preferredFormat={preferredFormat}
+              onUpdatePreferredFormat={(fmt) => {
+                setPreferredFormat(fmt);
+                showToast(`Format set to ${fmt}`);
+                void updateUserPreferencesInDb(userKey, userName, fmt);
+              }}
+            />
+
+            <AdminPortalView
+              isOpen={adminOpen}
+              onClose={() => setAdminOpen(false)}
+              onMovieAdded={(created) => {
+                const fullMovie: Movie = {
+                  ...created,
+                  cast: [{ name: 'Featured Cast', role: 'Lead' }],
+                  aiInsight: `${created.rating}/10 · Added via CINE GO Admin Studio.`,
+                  trailerPreviewTagline: `Experience ${created.title} in ${created.formats[0] ?? 'IMAX 2D'}.`,
+                  staggerY: -12,
+                  ambientColor: 'rgba(229, 9, 20, 0.24)',
+                };
+                setCatalogMovies((prev) => [fullMovie, ...prev]);
+                showToast(`Published "${created.title}"`);
+              }}
+            />
+          </Suspense>
         </motion.div>
       )}
     </AnimatePresence>

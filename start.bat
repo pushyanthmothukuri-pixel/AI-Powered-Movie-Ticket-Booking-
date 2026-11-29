@@ -1,0 +1,3 @@
+@echo off
+echo Launching CINE GO Full-Stack (FastAPI :8000 + Vite :5173)...
+npm run dev:all

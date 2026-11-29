@@ -92,6 +92,11 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
                       <span className="font-mono text-xs text-white/55">
                         {b.ticketCode}
                       </span>
+                      {b.ticketStatus === 'admitted' && (
+                        <span className="rounded-sm bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">
+                          Admitted
+                        </span>
+                      )}
                     </div>
                     <h3 className="mt-2 truncate text-lg font-semibold text-white">
                       {b.movieTitle}
@@ -124,7 +129,7 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
                         {b.seats.join(', ')}
                       </span>
                       <span className="ml-2 text-white/50">
-                        (${b.totalAmount})
+                        (₹{b.totalAmount})
                       </span>
                     </div>
                   </div>

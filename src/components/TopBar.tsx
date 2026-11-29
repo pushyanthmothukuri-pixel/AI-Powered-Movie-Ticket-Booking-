@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  BarChart3,
   ChevronDown,
   LogIn,
   LogOut,
@@ -17,6 +18,7 @@ interface TopBarProps {
   onOpenSearch: () => void;
   onSelectSection: (section: NavSection) => void;
   onOpenAccountSettings: () => void;
+  onOpenAdminStudio: () => void;
   userName: string;
   isSignedIn: boolean;
   onToggleSignIn: () => void;
@@ -27,6 +29,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenSearch,
   onSelectSection,
   onOpenAccountSettings,
+  onOpenAdminStudio,
   userName,
   isSignedIn,
   onToggleSignIn,
@@ -156,6 +159,18 @@ export const TopBar: React.FC<TopBarProps> = ({
                 >
                   <Settings className="h-4 w-4 text-white/55" />
                   <span>Account Settings</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setDropdownOpen(false);
+                    onOpenAdminStudio();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13.5px] text-[#e9c478] hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  role="menuitem"
+                >
+                  <BarChart3 className="h-4 w-4 text-[#d4a853]" />
+                  <span>Admin Studio &amp; QR Gate</span>
                 </button>
               </div>
 

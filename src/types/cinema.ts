@@ -86,4 +86,6 @@ export interface BookingRecord {
   totalAmount: number;
   bookedAt: string;
   ticketCode: string;
+  ticketStatus?: 'confirmed' | 'admitted' | 'cancelled';
+  admittedAt?: string | null;
 }

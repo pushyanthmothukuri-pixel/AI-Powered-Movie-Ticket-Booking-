@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertTriangle,
   ArrowLeft,
   CheckCircle2,
   ChevronDown,
+  Clock,
   Play,
   Sparkles,
   Star,
@@ -18,12 +20,18 @@ import {
 import { BookingRecord, Movie } from '../types/cinema';
 import {
   buildSeatStatusMap,
+  calculateFareBreakdown,
   getAiRecommendedSeats,
+  getSeatTierInfo,
   HALL_ROWS,
   SeatState,
 } from '../utils/seating';
+import { fetchBookedSeatsFromDb } from '../services/database';
+import { ApiError, HeldSeatInfo, holdSeatsApi } from '../services/api';
 import { QrCodeImage } from './TicketQrPass';
 import { PaymentSectionModal } from './PaymentSectionModal';
+import { SeatViewPreview } from './SeatViewPreview';
+import { TrailerPlayerModal } from './TrailerPlayerModal';
 
 interface BookingSessionViewProps {
   movie: Movie;
@@ -35,21 +43,27 @@ interface BookingSessionViewProps {
   initialShowtimeId?: string;
   initialSeats?: string[];
   onBack: () => void;
-  onConfirmBooking: (booking: BookingRecord) => void;
+  onConfirmBooking: (
+    booking: BookingRecord,
+    theatreId: string
+  ) => Promise<void> | void;
   onViewMyBookings: () => void;
 }
 
 const SeatIcon: React.FC<{
-  status: SeatState | 'selected' | 'ai-pick';
+  status: SeatState | 'selected' | 'ai-pick' | 'held';
   seatLabel: string;
 }> = ({ status, seatLabel }) => {
   const isSelected = status === 'selected';
   const isBooked = status === 'booked';
+  const isHeld = status === 'held';
   const isSoldOut = status === 'sold-out';
   const isAiPick = status === 'ai-pick';
 
   const bodyClass = isSelected
     ? 'bg-[#e50914] border-[#ff4d57] shadow-[0_0_12px_rgba(229,9,20,0.6)]'
+    : isHeld
+    ? 'bg-[#d4a853]/30 border-[#d4a853]/85 animate-pulse'
     : isAiPick
     ? 'bg-[#e8e8ee] border-[#d4a853] ring-1 ring-[#d4a853]/70'
     : isBooked
@@ -60,6 +74,8 @@ const SeatIcon: React.FC<{
 
   const baseClass = isSelected
     ? 'bg-[#b80710]'
+    : isHeld
+    ? 'bg-[#b38938]'
     : isBooked
     ? 'bg-[#363948]'
     : isSoldOut
@@ -133,9 +149,97 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
     [selectedTheatre, selectedShowtimeId]
   );
 
+  const activeDateObj =
+    BOOKING_DATES.find((d) => d.id === selectedDateId) ?? BOOKING_DATES[0];
+  const activeDateLabel = `${activeDateObj.label}, ${activeDateObj.sub}`;
+
+  const [clientHoldId] = useState(
+    () => `hold-${Math.random().toString(36).slice(2, 10)}`
+  );
+  const [dbBookedSeats, setDbBookedSeats] = useState<string[]>([]);
+  const [heldSeats, setHeldSeats] = useState<HeldSeatInfo[]>([]);
+  const [holdExpiresAt, setHoldExpiresAt] = useState<number | null>(null);
+  const [holdSecondsLeft, setHoldSecondsLeft] = useState<number>(0);
+  const [previewSeatId, setPreviewSeatId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const params = new URLSearchParams({
+      movieId: movie.id,
+      theatreId: selectedTheatre.id,
+      dateLabel: activeDateLabel,
+      showTime: selectedShowtime.time,
+    });
+
+    let es: EventSource | null = null;
+    if (typeof EventSource !== 'undefined') {
+      es = new EventSource(`/api/seats/stream?${params.toString()}`);
+      es.onmessage = (event) => {
+        if (!active) return;
+        try {
+          const payload = JSON.parse(event.data) as {
+            bookedSeats?: string[];
+            heldSeats?: HeldSeatInfo[];
+          };
+          if (Array.isArray(payload.bookedSeats)) {
+            setDbBookedSeats(payload.bookedSeats);
+          }
+          if (Array.isArray(payload.heldSeats)) {
+            setHeldSeats(payload.heldSeats);
+          }
+        } catch {
+          // Ignore keepalive or malformed frame
+        }
+      };
+      es.onerror = () => {
+        if (!active) return;
+        fetchBookedSeatsFromDb(
+          movie.id,
+          selectedTheatre.id,
+          activeDateLabel,
+          selectedShowtime.time
+        ).then((locked) => {
+          if (active) setDbBookedSeats(locked);
+        });
+      };
+    } else {
+      fetchBookedSeatsFromDb(
+        movie.id,
+        selectedTheatre.id,
+        activeDateLabel,
+        selectedShowtime.time
+      ).then((locked) => {
+        if (active) setDbBookedSeats(locked);
+      });
+    }
+
+    return () => {
+      active = false;
+      es?.close();
+    };
+  }, [movie.id, selectedTheatre.id, activeDateLabel, selectedShowtime.time]);
+
+  const otherHeldSeatsSet = useMemo(() => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    return new Set(
+      heldSeats
+        .filter((h) => h.holderKey !== clientHoldId && h.expiresAt > nowSec)
+        .map((h) => h.seatId)
+    );
+  }, [heldSeats, clientHoldId]);
+
   const seatSeed = `${movie.id}-${selectedTheatre.id}-${selectedDateId}-${selectedShowtime.id}`;
 
-  const seatStatusMap = useMemo(() => buildSeatStatusMap(seatSeed), [seatSeed]);
+  const seatStatusMap = useMemo(() => {
+    const map = buildSeatStatusMap(seatSeed);
+    for (const lockedSeat of dbBookedSeats) {
+      map.set(lockedSeat, 'booked');
+    }
+    for (const heldSeat of otherHeldSeatsSet) {
+      map.set(heldSeat, 'booked');
+    }
+    return map;
+  }, [seatSeed, dbBookedSeats, otherHeldSeatsSet]);
 
   const aiRecommendedSeats = useMemo(
     () => getAiRecommendedSeats(seatStatusMap, 3),
@@ -147,6 +251,9 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
   );
   const [trailerOpen, setTrailerOpen] = useState(false);
   const [paymentOpen, setPaymentOpen] = useState(false);
+  const [seatConflictError, setSeatConflictError] = useState<string | null>(
+    null
+  );
   const [confirmedTicket, setConfirmedTicket] = useState<BookingRecord | null>(
     null
   );
@@ -175,6 +282,85 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
     [selectedSeats, seatStatusMap]
   );
 
+  // Sync temporary 5-minute seat holds to backend so concurrent tabs see live Held locks
+  useEffect(() => {
+    if (confirmedTicket) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      holdSeatsApi(
+        movie.id,
+        selectedTheatre.id,
+        activeDateLabel,
+        selectedShowtime.time,
+        validSelectedSeats,
+        clientHoldId
+      )
+        .then((snapshot) => {
+          if (!active) return;
+          setHeldSeats(snapshot.heldSeats ?? []);
+          if (validSelectedSeats.length > 0 && snapshot.expiresAt) {
+            setHoldExpiresAt(snapshot.expiresAt);
+          } else {
+            setHoldExpiresAt(null);
+          }
+        })
+        .catch((err) => {
+          if (!active) return;
+          if (err instanceof ApiError && err.status === 409) {
+            setSeatConflictError(err.message);
+          }
+        });
+    }, 180);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    movie.id,
+    selectedTheatre.id,
+    activeDateLabel,
+    selectedShowtime.time,
+    validSelectedSeats,
+    clientHoldId,
+    confirmedTicket,
+  ]);
+
+  // 5-minute seat hold live countdown
+  useEffect(() => {
+    if (!holdExpiresAt || validSelectedSeats.length === 0 || confirmedTicket) {
+      setHoldSecondsLeft(0);
+      return;
+    }
+
+    const updateTimer = () => {
+      const remaining = Math.max(
+        0,
+        holdExpiresAt - Math.floor(Date.now() / 1000)
+      );
+      setHoldSecondsLeft(remaining);
+      if (remaining === 0) {
+        setHoldExpiresAt(null);
+        setSelectedSeats([]);
+        setSeatConflictError(
+          'Your 5-minute seat hold expired. Please reselect available seats.'
+        );
+      }
+    };
+
+    updateTimer();
+    const intervalId = window.setInterval(updateTimer, 1000);
+    return () => window.clearInterval(intervalId);
+  }, [holdExpiresAt, validSelectedSeats.length, confirmedTicket]);
+
+  const holdMinutes = String(Math.floor(holdSecondsLeft / 60)).padStart(2, '0');
+  const holdSecs = String(holdSecondsLeft % 60).padStart(2, '0');
+  const activePreviewSeat =
+    previewSeatId ??
+    validSelectedSeats[validSelectedSeats.length - 1] ??
+    aiRecommendedSeats[0] ??
+    'E7';
+
   const handleTheatreChange = (newTheatreId: string) => {
     setSelectedTheatreId(newTheatreId);
     const nextTheatre =
@@ -202,20 +388,25 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
     }
   };
 
-  const totalPrice = validSelectedSeats.length * selectedShowtime.price;
+  const fareBreakdown = useMemo(
+    () => calculateFareBreakdown(validSelectedSeats, selectedShowtime.price),
+    [validSelectedSeats, selectedShowtime.price]
+  );
 
   const formatSeatLine = (seatId: string) => {
     const row = seatId.charAt(0);
     const num = seatId.slice(1);
-    return `Row ${row} Seat ${num}`;
+    const { tier } = getSeatTierInfo(seatId, selectedShowtime.price);
+    return `Row ${row} Seat ${num} (${tier})`;
   };
 
   const handleProceedToPayment = () => {
     if (validSelectedSeats.length === 0) return;
+    setSeatConflictError(null);
     setPaymentOpen(true);
   };
 
-  const handleConfirmPurchase = () => {
+  const handleConfirmPurchase = async () => {
     if (validSelectedSeats.length === 0) return;
     const dateObj =
       BOOKING_DATES.find((d) => d.id === selectedDateId) ?? BOOKING_DATES[0];
@@ -235,17 +426,38 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
       time: selectedShowtime.time,
       format: selectedShowtime.format,
       seats: [...validSelectedSeats].sort(),
-      totalAmount: totalPrice,
+      totalAmount: fareBreakdown.grandTotal,
       bookedAt: new Date().toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',
       }),
       ticketCode: code,
+      ticketStatus: 'confirmed',
     };
 
-    onConfirmBooking(record);
-    setPaymentOpen(false);
-    setConfirmedTicket(record);
+    try {
+      await onConfirmBooking(record, selectedTheatre.id);
+      setDbBookedSeats((prev) => [...prev, ...record.seats]);
+      setHoldExpiresAt(null);
+      setPaymentOpen(false);
+      setSeatConflictError(null);
+      setConfirmedTicket(record);
+    } catch (err) {
+      setPaymentOpen(false);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : 'Selected seats were just booked. Please pick available seats.';
+      setSeatConflictError(msg);
+      const refreshed = await fetchBookedSeatsFromDb(
+        movie.id,
+        selectedTheatre.id,
+        activeDateLabel,
+        selectedShowtime.time
+      );
+      setDbBookedSeats(refreshed);
+      setSelectedSeats((prev) => prev.filter((s) => !refreshed.includes(s)));
+    }
   };
 
   const hallNumber =
@@ -432,7 +644,7 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                   >
                     {selectedTheatre.showtimes.map((st) => (
                       <option key={st.id} value={st.id} className="bg-[#121218]">
-                        {st.time} · {st.format} (${st.price})
+                        {st.time} · {st.format} (₹{st.price})
                       </option>
                     ))}
                   </select>
@@ -455,6 +667,10 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                 <span>Booked</span>
               </span>
               <span className="flex items-center gap-1.5">
+                <SeatIcon status="held" seatLabel="Held" />
+                <span>Held</span>
+              </span>
+              <span className="flex items-center gap-1.5">
                 <SeatIcon status="sold-out" seatLabel="Sold out" />
                 <span>Sold out</span>
               </span>
@@ -466,22 +682,55 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
               {selectedTheatre.location} · {selectedTheatre.distance} ·{' '}
               {selectedShowtime.format}
             </span>
-            {aiRecommendedSeats.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {holdSecondsLeft > 0 && validSelectedSeats.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#d4a853]/40 bg-[#d4a853]/12 px-3 py-1 text-[10.5px] font-medium text-[#e9c478]">
+                  <Clock className="h-3 w-3" />
+                  <span>
+                    Hold: {holdMinutes}:{holdSecs}
+                  </span>
+                </span>
+              )}
+              {aiRecommendedSeats.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleAiBestSeats}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#d4a853]/35 bg-[#d4a853]/10 px-3 py-1 text-[10.5px] font-medium text-[#e9c478] hover:bg-[#d4a853]/20 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>
+                    AI Best Seat Pick ({aiRecommendedSeats.join(', ')})
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {seatConflictError && (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-[#e50914]/50 bg-[#e50914]/15 px-4 py-2.5 text-xs text-[#ff8890]">
+              <span className="flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-[#ff4d57]" />
+                {seatConflictError}
+              </span>
               <button
                 type="button"
-                onClick={handleAiBestSeats}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#d4a853]/35 bg-[#d4a853]/10 px-3 py-1 text-[10.5px] font-medium text-[#e9c478] hover:bg-[#d4a853]/20 transition-colors cursor-pointer"
+                onClick={() => setSeatConflictError(null)}
+                className="text-white/70 hover:text-white cursor-pointer"
               >
-                <Sparkles className="h-3 w-3" />
-                <span>
-                  AI Best Seat Pick ({aiRecommendedSeats.join(', ')})
-                </span>
+                <X className="h-3.5 w-3.5" />
               </button>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Amphitheater Cinema Seat Map (Row I -> Row A) */}
           <div className="mt-6 flex flex-col items-center overflow-x-auto no-scrollbar py-2">
+            <div className="mb-3 flex flex-wrap items-center justify-center gap-4 text-[11px] text-white/55">
+              <span>G–I Luxe Recliner (₹{selectedShowtime.price + 120})</span>
+              <span>·</span>
+              <span>D–F Executive (₹{selectedShowtime.price + 60})</span>
+              <span>·</span>
+              <span>A–C Classic (₹{selectedShowtime.price})</span>
+            </div>
             <div className="flex flex-col items-center gap-2.5 min-w-[460px]">
               {HALL_ROWS.map((row) => (
                 <div
@@ -498,6 +747,7 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                       const seatId = `${row.label}${seatNum}`;
                       const baseState =
                         seatStatusMap.get(seatId) ?? 'available';
+                      const isHeldByOther = otherHeldSeatsSet.has(seatId);
                       const isSelected = validSelectedSeats.includes(seatId);
                       const isAi =
                         !isSelected &&
@@ -506,6 +756,8 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
 
                       const visualStatus = isSelected
                         ? 'selected'
+                        : isHeldByOther
+                        ? 'held'
                         : isAi
                         ? 'ai-pick'
                         : baseState;
@@ -516,11 +768,16 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                           type="button"
                           disabled={baseState !== 'available'}
                           onClick={() => toggleSeat(seatId)}
+                          onMouseEnter={() => setPreviewSeatId(seatId)}
+                          onFocus={() => setPreviewSeatId(seatId)}
                           title={
                             baseState === 'available'
-                              ? `Row ${row.label} Seat ${seatNum} · $${selectedShowtime.price}${
-                                  isAi ? ' (AI Sweet-Spot)' : ''
-                                }`
+                              ? `Row ${row.label} Seat ${seatNum} · ₹${
+                                  getSeatTierInfo(seatId, selectedShowtime.price)
+                                    .unitPrice
+                                }${isAi ? ' (AI Sweet-Spot)' : ''}`
+                              : isHeldByOther
+                              ? `Row ${row.label} Seat ${seatNum} (Held by another viewer)`
                               : `Row ${row.label} Seat ${seatNum} (${baseState})`
                           }
                           className={`group relative rounded-[2px] p-0.5 transition-transform duration-150 focus:outline-none ${
@@ -551,6 +808,13 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                 Cinema Screen
               </span>
             </div>
+
+            <SeatViewPreview
+              seatId={activePreviewSeat}
+              moviePoster={movie.poster}
+              movieTitle={movie.title}
+              format={selectedShowtime.format}
+            />
           </div>
         </motion.div>
 
@@ -625,20 +889,39 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                     >
                       <span>{formatSeatLine(seatId)}</span>
                       <span className="font-medium text-white">
-                        ${selectedShowtime.price}
+                        ₹
+                        {
+                          getSeatTierInfo(seatId, selectedShowtime.price)
+                            .unitPrice
+                        }
                       </span>
                     </motion.div>
                   ))
                 )}
               </AnimatePresence>
+
+              {validSelectedSeats.length > 0 && (
+                <div className="space-y-1.5 border-t border-white/[0.06] pt-2.5 text-xs text-white/55">
+                  <div className="flex justify-between">
+                    <span>Seat Subtotal</span>
+                    <span>₹{fareBreakdown.subtotal}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Convenience Fee + 18% GST</span>
+                    <span>
+                      ₹{fareBreakdown.convenienceFee + fareBreakdown.gst}
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="my-4 h-px w-full bg-white/[0.08]" />
 
             <div className="flex items-center justify-between">
-              <span className="text-[13px] text-white/60">Total</span>
+              <span className="text-[13px] text-white/60">Payable Total</span>
               <span className="text-xl font-semibold tracking-wide text-[#d4a853]">
-                ${totalPrice}
+                ₹{fareBreakdown.grandTotal}
               </span>
             </div>
 
@@ -671,77 +954,16 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
         time={selectedShowtime.time}
         format={selectedShowtime.format}
         seats={validSelectedSeats}
-        totalAmount={totalPrice}
+        totalAmount={fareBreakdown.grandTotal}
         onClose={() => setPaymentOpen(false)}
         onPaymentSuccess={handleConfirmPurchase}
       />
 
-      {/* Trailer Modal */}
-      <AnimatePresence>
-        {trailerOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-5 backdrop-blur-xl"
-            onClick={() => setTrailerOpen(false)}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              onClick={(e) => e.stopPropagation()}
-              className="relative w-full max-w-2xl overflow-hidden rounded-xl border border-white/15 bg-[#0a0a0e] shadow-2xl"
-            >
-              <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white">
-                    {movie.title} — Official Teaser
-                  </p>
-                  <p className="text-[11px] text-white/45">
-                    {movie.trailerPreviewTagline}
-                  </p>
-                </div>
-                <button
-                  onClick={() => setTrailerOpen(false)}
-                  className="rounded-full p-1.5 text-white/60 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-                  aria-label="Close trailer"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="relative aspect-video w-full overflow-hidden bg-black">
-                <motion.img
-                  src={movie.backdrop}
-                  alt={movie.title}
-                  animate={{ scale: [1.02, 1.12, 1.04] }}
-                  transition={{
-                    duration: 14,
-                    repeat: Infinity,
-                    repeatType: 'reverse',
-                    ease: 'easeInOut',
-                  }}
-                  className="h-full w-full object-cover brightness-75"
-                />
-                <div className="pointer-events-none absolute top-0 inset-x-0 h-7 bg-black" />
-                <div className="pointer-events-none absolute bottom-0 inset-x-0 h-7 bg-black" />
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 px-6 text-center">
-                  <span className="text-[10px] uppercase tracking-[0.32em] text-[#d4a853]">
-                    CINE GO EXCLUSIVE PREVIEW
-                  </span>
-                  <h3 className="mt-2 font-display text-4xl sm:text-5xl tracking-[0.12em] text-white">
-                    {movie.title}
-                  </h3>
-                  <p className="mt-2 max-w-md text-xs text-white/75">
-                    {movie.trailerPreviewTagline}
-                  </p>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <TrailerPlayerModal
+        movie={movie}
+        isOpen={trailerOpen}
+        onClose={() => setTrailerOpen(false)}
+      />
 
       {/* Instant Digital Pass Confirmation Overlay */}
       <AnimatePresence>
@@ -788,7 +1010,7 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                     {confirmedTicket.dateLabel} · {confirmedTicket.time}
                   </p>
                   <p className="text-[11px] text-[#d4a853] font-medium">
-                    Seats: {confirmedTicket.seats.join(', ')} ($
+                    Seats: {confirmedTicket.seats.join(', ')} (₹
                     {confirmedTicket.totalAmount})
                   </p>
                 </div>

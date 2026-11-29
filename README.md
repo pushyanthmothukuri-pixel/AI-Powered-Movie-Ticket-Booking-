@@ -1,124 +1,150 @@
-# CINE GO — AI Cinematic Movie Discovery & Ticket Booking
+# CINE GO — AI Cinematic Movie Discovery & Ticket Booking Platform
 
-**CINE GO** is a dark-mode, cinema-first movie discovery and ticket booking web application built with React, TypeScript, Tailwind CSS, Framer Motion, and the Google Gemini API.
+**CINE GO** is a full-stack AI-powered movie discovery and ticket booking web application built with **React 19 + TypeScript + Tailwind CSS + Framer Motion** on the frontend, a **Python FastAPI + SQLite (+ optional Supabase PostgreSQL)** backend, **Google Gemini AI** concierge, **UPI Payment QR checkout**, and **Gate E-Ticket QR verification**.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    U["User Browser (React + Vite :5173)"] -->|"Mobile OTP / Email / Google JWT"| API["Python FastAPI Backend (:8000)"]
+    U -->|"Vite /api Proxy"| API
+    API -->|"Atomic Seat Locks & Users"| SQL[("SQLite (cinego.db)")]
+    U -.->|"Optional Cloud Sync"| SUP[("Supabase PostgreSQL")]
+    API -->|"Multi-Turn Server Proxy"| GEM["Google Gemini AI API"]
+    U -->|"UPI Payment QR (upi://pay)"| PAY["GPay / PhonePe / Paytm"]
+    U -->|"Gate QR Verification"| API
+```
+
+---
+
+## Database ER Diagram
+
+```mermaid
+erDiagram
+    USERS ||--o{ BOOKINGS : places
+    USERS ||--o{ WATCHLIST : saves
+    BOOKINGS ||--o{ BOOKED_SEATS : locks
+    MOVIES ||--o{ BOOKINGS : screened_in
+
+    USERS {
+      int id PK
+      text user_key UK
+      text auth_provider
+      text phone
+      text email
+      text password_hash
+      text display_name
+      text preferred_format
+    }
+    MOVIES {
+      text id PK
+      text title
+      text category_id
+      text status
+      real rating
+      text language
+    }
+    BOOKINGS {
+      text id PK
+      text user_key FK
+      text movie_id
+      text theatre_id
+      text show_time
+      real total_amount
+      text ticket_code UK
+      text ticket_status
+      text admitted_at
+    }
+    BOOKED_SEATS {
+      int id PK
+      text booking_id FK
+      text movie_id
+      text theatre_id
+      text date_label
+      text show_time
+      text seat_id
+    }
+    WATCHLIST {
+      int id PK
+      text user_key FK
+      text movie_id
+    }
+```
 
 ---
 
 ## Key Features
 
-### 1. Mobile Number & OTP Authentication
-- Launches on a full-screen atmospheric login gate (`OtpLoginView`).
-- Generates a 6-digit OTP for the entered mobile number (displayed via an on-screen SMS notification banner with one-click Auto-Fill and resend timer).
-- Transitions smoothly into the Home discovery stage after verification.
+### 1. Theatrical Intro & Multi-Mode Authentication
+- **3D Dolby-Atmos-Style Intro (`CinematicIntroView`):** Word-by-word fly-to-screen sequence locking **CINE GO** into an edge-lit widescreen frame.
+- **3 Sign-In Methods (`OtpLoginView`):**
+  - **Mobile OTP** (salted OTP verification with 5-minute TTL)
+  - **Email & Password** (Register & Sign In with PBKDF2-HMAC-SHA256 password hashing)
+  - **Google Account Sign-In** (instant account chooser + optional Supabase OAuth)
+- **JWT Session Persistence:** HMAC-SHA256 signed JWT tokens stored cleanly across refreshes.
 
-### 2. Cinematic Discovery Interface
-- **Atmospheric Reactive Backdrop (`AmbientBackdrop`):** Full-viewport charcoal canvas (`#09090c`) with blurred artwork that cross-fades dynamically to match the hovered poster or active film, framed by subtle vertical architectural hairlines.
-- **Interactive Vertical-Slice Poster Gallery (`VerticalPosterGallery`):** Staggered tall portrait poster slices that smoothly widen and elevate on hover while neighboring slices compress and dim. Adapts into a swipeable horizontal carousel on mobile screens.
-- **Spotlight Left Sidebar (`SidebarNav`):** Minimal left navigation (`HOME`, `MOVIES`, `NOW SHOWING`, `COMING SOON`, `CATEGORIES`, `MY BOOKINGS`, `MY LIST`) featuring the same accordion-spotlight hover physics and gliding active indicator.
-- **Distinct Home vs. Categories:** **HOME** highlights Now Showing films alongside location detection and the Gemini AI Concierge, while **CATEGORIES** showcases 8 genre portals (*Action & Adventure, Animation, Thriller, Sci-Fi, Drama, Crime, Horror, History*).
+### 2. Cinematic Discovery Stage
+- **Volumetric Theme Backdrop (`AmbientBackdrop`):** Reactive blurred artwork, theme-synced projector lighting, and slow-drifting `CINE GO` background marquee watermarks.
+- **Interactive Vertical-Slice Poster Gallery (`VerticalPosterGallery`):** Staggered vertical poster strips with smooth accordion hover expansion and theme-matched curtain shimmer loading.
+- **Spotlight Left Sidebar (`SidebarNav`):** Matches the poster gallery's neighbor-dimming hover physics and glides a theme-colored active indicator across `HOME`, `MOVIES`, `NOW SHOWING`, `COMING SOON`, `CATEGORIES`, `MY BOOKINGS`, and `MY LIST`.
 
-### 3. Live Location & Gemini AI Cinema Concierge
-- **Location Detection (`HomeConciergeBar`, `locationAndAi.ts`):** Uses browser Geolocation + OpenStreetMap Nominatim reverse geocoding (with preset city fallbacks) to tailor nearby theatres and distances.
-- **Gemini AI Assistant (`geminiAi.ts`):** Powered by Google Gemini (`gemini-3-flash-preview` / `gemini-flash-lite-latest`, with automatic local fallback). Enter any movie title—catalog or external (e.g., *Orbit Zero*, *Interstellar*)—or natural-language query to view:
-  - Recommended **Best Screen** format (`IMAX 2D`, `Dolby Atmos`, `4DX`, `Laser 2D`) and reasoning
-  - All today's **Show Timings** across nearby theatres
-  - Live **Vacant Seat Counts** and **AI Best Vacant Seats** (`Row G` / `Row F` acoustic sweet-spot) with one-click reservation
-- Clicking outside the AI panel, pressing `Escape`, or clearing the input closes the AI section and returns cleanly to Home.
+### 3. Live Location & Multi-Turn Gemini AI Concierge
+- **Location Detection (`HomeConciergeBar`):** Browser GPS + OpenStreetMap Nominatim reverse geocoding (plus city presets) adapts nearby theatre neighborhoods dynamically.
+- **Multi-Turn Gemini AI (`geminiAi.ts`, `/api/ai/concierge`):** Remembers follow-up context, recommends the **Best Screen** (`IMAX 2D`, `Dolby Atmos`, `4DX`, `Laser 2D`), lists today's **Show Timings**, and identifies **Best Vacant Seats** for both catalog and external films.
 
-### 4. Instant Search, Movie Details & Trailer Preview
-- **Search (`SearchOverlay`):** Filters in real time by movie title, actor, director, genre, language, or screening format.
-- **Cinematic Detail View (`MovieDetailModal`):** Shows synopsis, cast & crew, ratings, duration, language, AI match notes, `+ My List` watchlist toggle, and an embedded **Watch Trailer** preview modal.
+### 4. Tiered INR Seating, Atomic Seat Locks & UPI Payment QR
+- **Tiered Seat Map (`BookingSessionView`):** Amphitheater layout (`Row I` to `Row A`) with **Luxe Recliner**, **Executive**, and **Classic** pricing in **₹ (INR)**, Convenience Fee + 18% GST breakdown, and **AI Best Seat Pick**.
+- **Atomic Concurrency Lock:** `UNIQUE(movie_id, theatre_id, date_label, show_time, seat_id)` in SQLite & PostgreSQL prevents double-booking and surfaces `409 Conflict` alerts live.
+- **UPI Payment QR (`PaymentSectionModal`):** Generates a scannable `upi://pay?...&cu=INR` QR code that opens Google Pay, PhonePe, Paytm, or BHIM with exact amount and seat reference.
+- **Downloadable E-Ticket Pass (`TicketQrPass`):** Renders a scannable entry QR code and lets users download a high-res PNG ticket (`CINEGO-<CODE>.png`).
 
-### 5. Amphitheater Seat Selection, UPI Payment QR & Scannable Ticket Passes
-- **Booking Stage (`BookingSessionView`):** Full-screen dark cinema hall layout (`Row I` to `Row A`) with inline Theatre, Date, and Showtime selectors, real-time seat states (`Available`, `Selected`, `Booked`, `Sold out`), **AI Best Seat Pick**, and live price breakdown.
-- **Payment QR Checkout (`PaymentSectionModal`):** Generates a scannable `upi://pay` QR code containing the transaction reference, seat details, and total amount so scanning opens mobile payment apps (*Google Pay*, *PhonePe*, *Paytm*, *BHIM*, or any UPI app), plus direct app deep-links.
-- **Digital E-Tickets (`BookingsAndListView`, `TicketQrPass`):** Every confirmed booking is saved to **My Bookings**. Clicking any ticket opens a full scannable **QR Ticket Pass** encoding pass ID, movie, theatre, date, showtime, format, and booked seats, along with an interactive **Preview Scanned Ticket Data** toggle.
-
----
-
-## Tech Stack
-
-- **Frontend:** React 19, TypeScript, Vite
-- **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
-- **Animations:** Framer Motion
-- **Icons:** Lucide React
-- **QR Generation:** `qrcode`
-- **AI Integration:** Google Gemini Generative Language REST API
-
----
-
-## Project Structure
-
-```text
-├── public/
-│   └── posters/                 # Local 9:16 vertical cinematic poster assets
-├── src/
-│   ├── components/
-│   │   ├── AccountSettingsModal.tsx
-│   │   ├── AmbientBackdrop.tsx
-│   │   ├── BookingsAndListView.tsx
-│   │   ├── BookingSessionView.tsx
-│   │   ├── HomeConciergeBar.tsx
-│   │   ├── MovieDetailModal.tsx
-│   │   ├── OtpLoginView.tsx
-│   │   ├── PaymentSectionModal.tsx
-│   │   ├── SearchOverlay.tsx
-│   │   ├── SidebarNav.tsx
-│   │   ├── TicketQrPass.tsx
-│   │   ├── TopBar.tsx
-│   │   └── VerticalPosterGallery.tsx
-│   ├── data/
-│   │   └── movies.ts            # Curated movie catalog, categories, dates & theatres
-│   ├── services/
-│   │   ├── geminiAi.ts          # Gemini API integration & structured response builder
-│   │   └── locationAndAi.ts     # Geolocation, local theatre mapping & fallback AI engine
-│   ├── types/
-│   │   └── cinema.ts            # TypeScript interfaces
-│   ├── utils/
-│   │   └── seating.ts           # Amphitheater seat map & AI sweet-spot seat selector
-│   ├── App.tsx
-│   ├── index.css
-│   ├── main.tsx
-│   └── vite-env.d.ts
-├── index.html
-├── package.json
-└── vite.config.ts
-```
+### 5. Admin Studio & Gate QR Verifier (`AdminPortalView`)
+- **Live Box-Office Analytics:** Revenue, tickets sold, admitted passes, and per-movie breakdown via `/api/admin/analytics`.
+- **Gate QR Verifier:** Validates Pass IDs or scanned QR text (`/api/bookings/verify`), marks tickets `ADMITTED`, and blocks duplicate entry.
+- **Database Movie Publisher:** Adds new films directly to the SQLite `movies` table.
 
 ---
 
 ## Getting Started
 
 ### Prerequisites
-- Node.js 18+ and npm
+- **Node.js 18+** and **npm**
+- **Python 3.10+** and **pip**
 
-### Installation
+### 1. Install Frontend & Backend Dependencies
 
 ```bash
 npm install
+python -m pip install -r backend/requirements.txt
 ```
 
-### Environment Setup
+### 2. Configure Environment (`.env.local`)
 
-Create a `.env.local` file in the project root and add your Gemini API key:
+Create `.env.local` in the project root:
 
 ```env
 VITE_GEMINI_API_KEY=your_gemini_api_key_here
+VITE_SUPABASE_URL=https://your-project-id.supabase.co
+VITE_SUPABASE_ANON_KEY=your_supabase_anon_key_here
 ```
 
-> **Security Note:** `.env.local` is ignored by `.gitignore`. For public production deployments, proxy Gemini API requests through a backend service instead of exposing the API key in client-side builds.
+*(Optionally run `supabase/schema.sql` in Supabase SQL Editor if mirroring to cloud PostgreSQL.)*
 
-### Development Server
+### 3. Run Both Frontend & Backend Together
 
 ```bash
-npm run dev
+npm run dev:all
 ```
 
-Open `http://localhost:5173/` in your browser.
+Or double-click `start.bat` on Windows:
+- **Frontend:** `http://localhost:5173/`
+- **FastAPI Backend & Swagger Docs:** `http://127.0.0.1:8000/docs`
 
-### Production Build
+### 4. Run Automated Backend Tests & Production Build
 
 ```bash
+python -m unittest backend/test_api.py -v
 npm run build
-npm run preview
 ```

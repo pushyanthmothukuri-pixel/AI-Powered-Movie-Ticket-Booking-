@@ -6,6 +6,8 @@ import {
   Loader2,
   LocateFixed,
   MapPin,
+  Mic,
+  MicOff,
   MonitorPlay,
   Send,
   Sparkles,
@@ -20,6 +22,7 @@ import {
   UserLocation,
 } from '../services/locationAndAi';
 import { askGeminiConcierge, GeminiAiResult } from '../services/geminiAi';
+import { AiHistoryTurn } from '../services/api';
 import { Movie } from '../types/cinema';
 
 interface HomeConciergeBarProps {
@@ -56,7 +59,9 @@ export const HomeConciergeBar: React.FC<HomeConciergeBarProps> = ({
 
   const [query, setQuery] = useState('');
   const [isAskingAi, setIsAskingAi] = useState(false);
+  const [isListening, setIsListening] = useState(false);
   const [aiResponse, setAiResponse] = useState<GeminiAiResult | null>(null);
+  const [aiHistory, setAiHistory] = useState<AiHistoryTurn[]>([]);
 
   const locDropdownRef = useRef<HTMLDivElement>(null);
   const aiAreaRef = useRef<HTMLDivElement>(null);
@@ -141,16 +146,96 @@ export const HomeConciergeBar: React.FC<HomeConciergeBarProps> = ({
       const result = await askGeminiConcierge(
         activePrompt,
         overrideLocation ?? location,
-        preferredFormat
+        preferredFormat,
+        aiHistory
       );
       if (result.actionHint) {
         setAiResponse(null);
         onNavigateHint(result.actionHint);
         return;
       }
+      setAiHistory((prev) => [
+        ...prev.slice(-4),
+        { role: 'user', text: activePrompt },
+        { role: 'model', text: `${result.headline}: ${result.summary}` },
+      ]);
       setAiResponse(result);
     } finally {
       setIsAskingAi(false);
+    }
+  };
+
+  const handleVoiceSearch = () => {
+    const SpeechRec =
+      (
+        window as unknown as {
+          SpeechRecognition?: new () => {
+            lang: string;
+            interimResults: boolean;
+            onresult: (e: {
+              results: ArrayLike<ArrayLike<{ transcript: string }>>;
+            }) => void;
+            onerror: () => void;
+            onend: () => void;
+            start: () => void;
+          };
+          webkitSpeechRecognition?: new () => {
+            lang: string;
+            interimResults: boolean;
+            onresult: (e: {
+              results: ArrayLike<ArrayLike<{ transcript: string }>>;
+            }) => void;
+            onerror: () => void;
+            onend: () => void;
+            start: () => void;
+          };
+        }
+      ).SpeechRecognition ||
+      (
+        window as unknown as {
+          webkitSpeechRecognition?: new () => {
+            lang: string;
+            interimResults: boolean;
+            onresult: (e: {
+              results: ArrayLike<ArrayLike<{ transcript: string }>>;
+            }) => void;
+            onerror: () => void;
+            onend: () => void;
+            start: () => void;
+          };
+        }
+      ).webkitSpeechRecognition;
+
+    if (!SpeechRec) {
+      setGpsFeedback('Voice AI requires Chrome or Edge speech support.');
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'en-IN';
+      rec.interimResults = false;
+      setIsListening(true);
+      setGpsFeedback('Listening... speak your movie or theatre request');
+
+      rec.onresult = (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript ?? '';
+        if (transcript.trim()) {
+          setQuery(transcript.trim());
+          setGpsFeedback(null);
+          void handleAskAi(transcript.trim());
+        }
+      };
+      rec.onerror = () => {
+        setIsListening(false);
+        setGpsFeedback('Could not capture voice — please try again.');
+      };
+      rec.onend = () => {
+        setIsListening(false);
+      };
+      rec.start();
+    } catch {
+      setIsListening(false);
     }
   };
 
@@ -294,6 +379,23 @@ export const HomeConciergeBar: React.FC<HomeConciergeBarProps> = ({
                 <X className="h-4 w-4" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleVoiceSearch}
+              title="Voice AI Cinema Search"
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all cursor-pointer ${
+                isListening
+                  ? 'animate-pulse border-[#e50914] bg-[#e50914]/25 text-[#ff5c65]'
+                  : 'border-white/10 bg-white/[0.04] text-white/70 hover:border-white/30 hover:text-white'
+              }`}
+              aria-label="Voice AI Assistant"
+            >
+              {isListening ? (
+                <MicOff className="h-3.5 w-3.5" />
+              ) : (
+                <Mic className="h-3.5 w-3.5" />
+              )}
+            </button>
             <button
               type="submit"
               disabled={isAskingAi}

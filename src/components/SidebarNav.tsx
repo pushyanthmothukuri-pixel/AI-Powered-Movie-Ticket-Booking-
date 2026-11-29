@@ -18,12 +18,13 @@ interface SidebarNavProps {
   onOpenSearch: () => void;
   bookingsCount: number;
   myListCount: number;
+  themePrimary?: string;
 }
 
 const NAV_ITEMS: {
   id: NavSection;
   label: string;
-  icon: React.FC<{ className?: string }>;
+  icon: React.FC<{ className?: string; style?: React.CSSProperties }>;
 }[] = [
   { id: 'home', label: 'HOME', icon: Home },
   { id: 'movies', label: 'MOVIES', icon: Film },
@@ -40,6 +41,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   onOpenSearch,
   bookingsCount,
   myListCount,
+  themePrimary = '#e50914',
 }) => {
   const [hoveredId, setHoveredId] = useState<NavSection | null>(null);
   const hoveredIndex = NAV_ITEMS.findIndex((i) => i.id === hoveredId);
@@ -179,22 +181,32 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   <motion.span
                     layoutId="sidebar-active-bg"
                     transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-                    className="pointer-events-none absolute -inset-x-2 inset-y-0.5 -z-10 rounded-[3px] bg-gradient-to-r from-white/[0.08] via-white/[0.03] to-transparent"
+                    style={{
+                      background: `linear-gradient(90deg, ${themePrimary}26 0%, rgba(255,255,255,0.04) 65%, transparent 100%)`,
+                    }}
+                    className="pointer-events-none absolute -inset-x-2 inset-y-0.5 -z-10 rounded-[4px]"
                   />
                 )}
 
-                {/* Active vertical indicator bar */}
+                {/* Active vertical indicator bar synced to theme */}
                 {isActive && (
                   <motion.span
                     layoutId="sidebar-active-indicator"
                     transition={{ type: 'spring', stiffness: 260, damping: 28 }}
-                    className="absolute -left-4 lg:-left-7 top-1/2 -translate-y-1/2 h-4 w-[2px] rounded-full bg-[#e50914] shadow-[0_0_12px_#e50914]"
+                    style={{
+                      backgroundColor: themePrimary,
+                      boxShadow: `0 0 14px ${themePrimary}`,
+                    }}
+                    className="absolute -left-4 lg:-left-7 top-1/2 -translate-y-1/2 h-5 w-[2.5px] rounded-full"
                   />
                 )}
 
                 <Icon
+                  style={
+                    isHovered || isActive ? { color: themePrimary } : undefined
+                  }
                   className={`h-4 w-4 shrink-0 stroke-[1.6] transition-transform duration-300 ${
-                    isHovered ? 'scale-110 text-[#e50914]' : isActive ? 'text-[#e50914]' : 'text-current'
+                    isHovered ? 'scale-110' : 'text-current'
                   }`}
                 />
 

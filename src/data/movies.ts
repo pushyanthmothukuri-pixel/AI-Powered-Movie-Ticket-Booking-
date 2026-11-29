@@ -425,10 +425,10 @@ export const THEATRES: Theatre[] = [
     location: 'Downtown Arts District',
     distance: '1.8 km',
     showtimes: [
-      { id: 't1-1', time: '14:15', format: 'IMAX 2D', price: 18 },
-      { id: 't1-2', time: '17:45', format: 'IMAX 2D', price: 22, fillingFast: true },
-      { id: 't1-3', time: '21:10', format: 'Dolby Atmos', price: 20 },
-      { id: 't1-4', time: '23:30', format: 'IMAX 2D', price: 19 },
+      { id: 't1-1', time: '14:15', format: 'IMAX 2D', price: 320 },
+      { id: 't1-2', time: '17:45', format: 'IMAX 2D', price: 380, fillingFast: true },
+      { id: 't1-3', time: '21:10', format: 'Dolby Atmos', price: 340 },
+      { id: 't1-4', time: '23:30', format: 'IMAX 2D', price: 310 },
     ],
   },
   {
@@ -437,10 +437,10 @@ export const THEATRES: Theatre[] = [
     location: 'Westside Promenade',
     distance: '3.4 km',
     showtimes: [
-      { id: 't2-1', time: '13:30', format: 'Laser 2D', price: 14 },
-      { id: 't2-2', time: '16:50', format: 'Dolby Atmos', price: 18 },
-      { id: 't2-3', time: '20:05', format: '4DX', price: 24, fillingFast: true },
-      { id: 't2-4', time: '22:45', format: 'Laser 2D', price: 15 },
+      { id: 't2-1', time: '13:30', format: 'Laser 2D', price: 220 },
+      { id: 't2-2', time: '16:50', format: 'Dolby Atmos', price: 310 },
+      { id: 't2-3', time: '20:05', format: '4DX', price: 420, fillingFast: true },
+      { id: 't2-4', time: '22:45', format: 'Laser 2D', price: 240 },
     ],
   },
   {
@@ -449,17 +449,17 @@ export const THEATRES: Theatre[] = [
     location: 'Harborfront Quarter',
     distance: '5.1 km',
     showtimes: [
-      { id: 't3-1', time: '15:20', format: 'Laser 2D', price: 15 },
-      { id: 't3-2', time: '19:00', format: 'Dolby Atmos', price: 19 },
-      { id: 't3-3', time: '21:50', format: 'Dolby Atmos', price: 21 },
+      { id: 't3-1', time: '15:20', format: 'Laser 2D', price: 230 },
+      { id: 't3-2', time: '19:00', format: 'Dolby Atmos', price: 320 },
+      { id: 't3-3', time: '21:50', format: 'Dolby Atmos', price: 350 },
     ],
   },
 ];
 
 export const BOOKING_DATES = [
-  { id: 'today', label: 'Today', sub: 'Nov 25' },
-  { id: 'tomorrow', label: 'Thu', sub: 'Nov 26' },
-  { id: 'fri', label: 'Fri', sub: 'Nov 27' },
-  { id: 'sat', label: 'Sat', sub: 'Nov 28' },
-  { id: 'sun', label: 'Sun', sub: 'Nov 29' },
+  { id: 'today', label: 'Today', sub: 'Nov 29' },
+  { id: 'tomorrow', label: 'Mon', sub: 'Nov 30' },
+  { id: 'tue', label: 'Tue', sub: 'Dec 01' },
+  { id: 'wed', label: 'Wed', sub: 'Dec 02' },
+  { id: 'thu', label: 'Thu', sub: 'Dec 03' },
 ];

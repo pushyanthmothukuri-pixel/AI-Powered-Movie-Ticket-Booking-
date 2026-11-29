@@ -8,6 +8,7 @@ import {
 } from './locationAndAi';
 import { buildSeatStatusMap, getAiRecommendedSeats } from '../utils/seating';
 import { CategoryId, Movie } from '../types/cinema';
+import { AiHistoryTurn, askAiProxyApi } from './api';
 
 const GEMINI_API_KEY = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
 const GEMINI_MODELS = [
@@ -229,7 +230,7 @@ function buildSystemContext(
     name: t.name,
     location: t.location,
     distance: t.distance,
-    showtimes: t.showtimes.map((s) => `${s.time} (${s.format}, $${s.price})`),
+    showtimes: t.showtimes.map((s) => `${s.time} (${s.format}, ₹${s.price})`),
   }));
 
   return [
@@ -268,7 +269,8 @@ function parseJsonResponse(text: string): GeminiParsedPayload | null {
 export async function askGeminiConcierge(
   rawQuery: string,
   location: UserLocation,
-  preferredFormat: string
+  preferredFormat: string,
+  history: AiHistoryTurn[] = []
 ): Promise<GeminiAiResult> {
   const query = rawQuery.trim();
   if (!query) {
@@ -294,9 +296,69 @@ export async function askGeminiConcierge(
       qLower.includes(m.title.toLowerCase())
   );
 
-  if (GEMINI_API_KEY) {
-    const systemPrompt = buildSystemContext(location, preferredFormat);
+  const systemPrompt = buildSystemContext(location, preferredFormat);
 
+  const finalizeParsed = (parsed: GeminiParsedPayload): GeminiAiResult => {
+    const catalogMovie =
+      directCatalogMatch ??
+      (parsed.matchedMovieId
+        ? MOVIES.find((m) => m.id === parsed.matchedMovieId)
+        : undefined);
+
+    const resolvedMovie =
+      catalogMovie ??
+      (parsed.externalMovieTitle
+        ? createVirtualMovieFromGemini(parsed, query)
+        : undefined);
+
+    const suggestedMovies = (parsed.suggestedMovieIds ?? [])
+      .map((id) => MOVIES.find((m) => m.id === id))
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .slice(0, 4);
+
+    const primaryForTheatres = resolvedMovie ?? suggestedMovies[0];
+    const recommendedFormat = parsed.bestScreen || preferredFormat;
+
+    const theatrePicks = primaryForTheatres
+      ? buildLiveTheatrePicks(
+          primaryForTheatres.id,
+          location,
+          recommendedFormat
+        )
+      : undefined;
+
+    return {
+      headline:
+        parsed.headline ||
+        (primaryForTheatres
+          ? `${primaryForTheatres.title} — Showtimes, Best Screen & Vacant Seats`
+          : `CINE GO AI · ${location.city}`),
+      summary:
+        parsed.summary ||
+        'Showing today’s screenings, best format, and center-row vacant seats.',
+      bestScreen: parsed.bestScreen || recommendedFormat,
+      bestScreenReason: parsed.bestScreenReason,
+      matchedMovie: primaryForTheatres,
+      theatrePicks,
+      suggestedMovies:
+        suggestedMovies.length > 0 ? suggestedMovies : undefined,
+      actionHint: parsed.actionHint ?? undefined,
+      poweredBy: 'gemini',
+    };
+  };
+
+  // 1. Prefer Python FastAPI server-side Gemini proxy (keeps API key off network payload)
+  try {
+    const proxyRes = await askAiProxyApi(query, systemPrompt, history);
+    const parsedProxy = parseJsonResponse(proxyRes.rawText);
+    if (parsedProxy) {
+      return finalizeParsed(parsedProxy);
+    }
+  } catch {
+    // Fall through to direct browser Gemini call if backend isn't running
+  }
+
+  if (GEMINI_API_KEY) {
     for (const model of GEMINI_MODELS) {
       try {
         const controller = new AbortController();
@@ -342,52 +404,7 @@ export async function askGeminiConcierge(
         const parsed = parseJsonResponse(rawText);
         if (!parsed) continue;
 
-        const catalogMovie =
-          directCatalogMatch ??
-          (parsed.matchedMovieId
-            ? MOVIES.find((m) => m.id === parsed.matchedMovieId)
-            : undefined);
-
-        const resolvedMovie =
-          catalogMovie ??
-          (parsed.externalMovieTitle
-            ? createVirtualMovieFromGemini(parsed, query)
-            : undefined);
-
-        const suggestedMovies = (parsed.suggestedMovieIds ?? [])
-          .map((id) => MOVIES.find((m) => m.id === id))
-          .filter((m): m is NonNullable<typeof m> => Boolean(m))
-          .slice(0, 4);
-
-        const primaryForTheatres = resolvedMovie ?? suggestedMovies[0];
-        const recommendedFormat = parsed.bestScreen || preferredFormat;
-
-        const theatrePicks = primaryForTheatres
-          ? buildLiveTheatrePicks(
-              primaryForTheatres.id,
-              location,
-              recommendedFormat
-            )
-          : undefined;
-
-        return {
-          headline:
-            parsed.headline ||
-            (primaryForTheatres
-              ? `${primaryForTheatres.title} — Showtimes, Best Screen & Vacant Seats`
-              : `CINE GO AI · ${location.city}`),
-          summary:
-            parsed.summary ||
-            'Showing today’s screenings, best format, and center-row vacant seats.',
-          bestScreen: parsed.bestScreen || recommendedFormat,
-          bestScreenReason: parsed.bestScreenReason,
-          matchedMovie: primaryForTheatres,
-          theatrePicks,
-          suggestedMovies:
-            suggestedMovies.length > 0 ? suggestedMovies : undefined,
-          actionHint: parsed.actionHint ?? undefined,
-          poweredBy: 'gemini',
-        };
+        return finalizeParsed(parsed);
       } catch {
         continue;
       }
