@@ -27,7 +27,7 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
   const [activeTicket, setActiveTicket] = useState<BookingRecord | null>(null);
 
   return (
-    <section className="relative z-10 flex h-full w-full flex-col px-5 pt-[98px] pb-24 md:pb-12 md:pl-[108px] md:pr-8 lg:pl-[264px] lg:pr-[60px] xl:pr-[210px] overflow-y-auto cine-scrollbar">
+    <section className="relative z-10 flex h-full w-full flex-col px-5 pt-[98px] pb-24 md:pb-12 md:pl-[104px] md:pr-8 lg:pl-[264px] lg:pr-10 overflow-y-auto cine-scrollbar">
       <div className="mb-6 flex items-end justify-between">
         <div>
           <p className="text-[13px] uppercase tracking-[0.2em] text-[#e50914]">
@@ -199,7 +199,7 @@ export const MyListView: React.FC<MyListViewProps> = ({
   onExploreMovies,
 }) => {
   return (
-    <section className="relative z-10 flex h-full w-full flex-col px-5 pt-[98px] pb-24 md:pb-12 md:pl-[108px] md:pr-8 lg:pl-[264px] lg:pr-[60px] xl:pr-[210px] overflow-y-auto cine-scrollbar">
+    <section className="relative z-10 flex h-full w-full flex-col px-5 pt-[98px] pb-24 md:pb-12 md:pl-[104px] md:pr-8 lg:pl-[264px] lg:pr-10 overflow-y-auto cine-scrollbar">
       <div className="mb-6 flex items-end justify-between">
         <div>
           <p className="text-[13px] uppercase tracking-[0.2em] text-[#d4a853]">

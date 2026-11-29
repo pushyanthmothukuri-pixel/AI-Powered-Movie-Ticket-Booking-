@@ -35,22 +35,18 @@ export const AccountSettingsModal: React.FC<AccountSettingsModalProps> = ({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xl"
-          onClick={onClose}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
+          className="fixed inset-0 z-50 h-screen w-screen flex flex-col justify-center overflow-y-auto bg-[#09090c] px-5 py-8 sm:px-12 lg:px-20 transform-gpu"
           role="dialog"
           aria-modal="true"
           aria-label="Account Settings"
         >
           <motion.form
-            initial={{ opacity: 0, scale: 0.96, y: 12 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
             onSubmit={handleSave}
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-white/10 bg-[#101016] p-6 shadow-2xl"
+            className="mx-auto w-full max-w-4xl rounded-2xl border border-white/10 bg-[#101016] p-6 sm:p-10 shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-white/[0.08] pb-3.5">
               <div>

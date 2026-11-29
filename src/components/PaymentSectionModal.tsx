@@ -255,26 +255,18 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.25 }}
-          onClick={() => !processing && onClose()}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-xl"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
+          className="fixed inset-0 z-50 h-screen w-screen overflow-y-auto bg-[#09090c] cine-scrollbar transform-gpu"
           role="dialog"
           aria-modal="true"
           aria-label="Ticket Payment"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 16 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
-            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto cine-scrollbar rounded-2xl border border-white/15 bg-[#0e0e14] shadow-[0_32px_90px_rgba(0,0,0,0.94)]"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4 sm:px-7">
+          <div className="flex min-h-screen w-full flex-col bg-[#0b0b10]">
+            {/* Full-Width Header */}
+            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4 sm:px-10 lg:px-14">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -306,8 +298,8 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
               </button>
             </div>
 
-            {/* Body */}
-            <div className="grid grid-cols-1 gap-6 p-5 sm:p-7 md:grid-cols-12">
+            {/* Full-Screen Body */}
+            <div className="grid flex-1 w-full grid-cols-1 gap-8 px-5 py-6 sm:px-10 lg:grid-cols-12 lg:gap-12 lg:px-14 lg:py-10">
               {/* Left: Scannable Payment QR & App Selector */}
               <div className="md:col-span-7 flex flex-col items-center rounded-xl border border-white/10 bg-[#13131b]/80 p-5 text-center">
                 {/* Payment App Picker */}
@@ -634,7 +626,7 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

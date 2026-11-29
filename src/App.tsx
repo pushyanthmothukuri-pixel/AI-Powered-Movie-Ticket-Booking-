@@ -665,11 +665,12 @@ export function App() {
                   initialShowtimeId={bookingPreset.showtimeId}
                   initialSeats={bookingPreset.seats}
                   onBack={() => setBookingPreset(null)}
-                  onConfirmBooking={async (newBooking, theatreId) => {
+                  onConfirmBooking={async (newBooking, theatreId, holderKey) => {
                     const saved = await createBookingInDb(
                       userKey,
                       theatreId,
-                      newBooking
+                      newBooking,
+                      holderKey
                     );
                     setBookings((prev) => [saved, ...prev]);
                     showToast(`Ticket ${saved.ticketCode} confirmed!`);

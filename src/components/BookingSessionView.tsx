@@ -54,7 +54,8 @@ interface BookingSessionViewProps {
   onBack: () => void;
   onConfirmBooking: (
     booking: BookingRecord,
-    theatreId: string
+    theatreId: string,
+    holderKey?: string
   ) => Promise<void> | void;
   onViewMyBookings: () => void;
 }
@@ -504,7 +505,7 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
     };
 
     try {
-      await onConfirmBooking(record, selectedTheatre.id);
+      await onConfirmBooking(record, selectedTheatre.id, clientHoldId);
       setDbBookedSeats((prev) => [...prev, ...record.seats]);
       setHoldExpiresAt(null);
       setPaymentOpen(false);
@@ -571,8 +572,8 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
         <div className="cine-grain absolute inset-0 opacity-45" />
       </div>
 
-      {/* Top Navigation Header */}
-      <header className="relative z-20 mx-auto flex h-[84px] max-w-[1360px] items-center justify-between px-5 sm:px-10">
+      {/* Top Navigation Header — Full Width */}
+      <header className="relative z-20 flex h-[84px] w-full items-center justify-between px-5 sm:px-8 lg:px-14">
         <button
           onClick={onBack}
           className="group flex items-center gap-3 text-left focus:outline-none cursor-pointer"
@@ -617,8 +618,8 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
         </div>
       </header>
 
-      {/* Main Two-Column Cinema Stage */}
-      <main className="relative z-10 mx-auto grid max-w-[1260px] grid-cols-1 gap-10 px-5 pt-4 pb-12 sm:px-10 lg:grid-cols-12 lg:gap-12">
+      {/* Main Full-Width Two-Column Cinema Stage */}
+      <main className="relative z-10 grid w-full grid-cols-1 gap-8 px-5 pt-4 pb-12 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:px-14">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
@@ -651,7 +652,7 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
             <span className="text-white/90">{movie.releaseDate}</span>
           </p>
 
-          <p className="mt-3 max-w-2xl text-[13.5px] sm:text-[15px] leading-relaxed text-white/70">
+          <p className="mt-3 max-w-4xl text-[13.5px] sm:text-[15px] leading-relaxed text-white/70">
             {movie.synopsis}
           </p>
 
@@ -1118,20 +1119,20 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
         onClose={() => setTrailerOpen(false)}
       />
 
-      {/* Instant Digital Pass Confirmation Overlay */}
+      {/* Instant Full-Screen Digital Pass Confirmation Stage */}
       <AnimatePresence>
         {confirmedTicket && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-5 backdrop-blur-xl"
+            className="fixed inset-0 z-50 h-screen w-screen flex items-center justify-center bg-[#09090c] p-6 sm:p-12 overflow-y-auto"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 16 }}
+              initial={{ opacity: 0, scale: 0.96, y: 14 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="flex w-full max-w-md flex-col items-center rounded-xl border border-white/15 bg-[#101016] p-6 text-center shadow-2xl"
+              exit={{ opacity: 0, scale: 0.96 }}
+              className="flex w-full max-w-3xl flex-col items-center rounded-2xl border border-white/15 bg-[#101016] p-8 sm:p-12 text-center shadow-2xl"
             >
               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-400">
                 <CheckCircle2 className="h-7 w-7" />

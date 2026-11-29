@@ -19,7 +19,7 @@ export const SeatViewPreview: React.FC<SeatViewPreviewProps> = ({
   const metrics = useMemo(() => computeSeatExperience(seatId), [seatId]);
 
   return (
-    <div className="mt-4 w-full max-w-xl rounded-xl border border-white/10 bg-[#101017]/85 p-3.5 backdrop-blur-xl">
+    <div className="mt-5 w-full rounded-xl border border-white/10 bg-[#101017]/85 p-4 backdrop-blur-xl">
       <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center">
         {/* Mini 3D Auditorium Perspective Simulator */}
         <div

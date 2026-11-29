@@ -23,6 +23,7 @@ export const TrailerPlayerModal: React.FC<TrailerPlayerModalProps> = ({
   const [playing, setPlaying] = useState(true);
   const [muted, setMuted] = useState(true);
   const [elapsed, setElapsed] = useState(0);
+  const [useYoutube, setUseYoutube] = useState(false);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const oscNodesRef = useRef<OscillatorNode[]>([]);
 
@@ -31,10 +32,12 @@ export const TrailerPlayerModal: React.FC<TrailerPlayerModalProps> = ({
       setElapsed(0);
       setPlaying(true);
       setMuted(true);
+      setUseYoutube(false);
       return;
     }
     setElapsed(0);
     setPlaying(true);
+    setUseYoutube(false);
   }, [isOpen, movie?.id]);
 
   // Progress timer
@@ -118,18 +121,11 @@ export const TrailerPlayerModal: React.FC<TrailerPlayerModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-xl"
+          className="fixed inset-0 z-50 h-screen w-screen flex flex-col bg-black transform-gpu"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-3xl overflow-hidden rounded-xl border border-white/15 bg-[#0a0a0e] shadow-2xl"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div className="relative flex h-full w-full flex-col overflow-hidden bg-[#060609]">
+            {/* Full-Screen Header */}
+            <div className="flex items-center justify-between border-b border-white/10 px-5 sm:px-10 py-3.5">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-white">
                   {movie.title} — Theatrical Trailer Reel
@@ -138,37 +134,58 @@ export const TrailerPlayerModal: React.FC<TrailerPlayerModalProps> = ({
                   {movie.trailerPreviewTagline}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-full p-1.5 text-white/60 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
-                aria-label="Close trailer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2.5">
+                {movie.trailerYoutubeId && (
+                  <button
+                    type="button"
+                    onClick={() => setUseYoutube((prev) => !prev)}
+                    className="rounded-full border border-[#d4a853]/40 bg-[#d4a853]/12 px-3 py-1 text-[11px] font-medium text-[#e9c478] hover:bg-[#d4a853]/20 cursor-pointer"
+                  >
+                    {useYoutube ? 'CINE GO Reel' : 'YouTube Trailer'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-full border border-white/15 bg-white/[0.06] p-2 text-white/80 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
+                  aria-label="Close trailer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Widescreen Interactive Stage */}
-            <div className="relative aspect-video w-full overflow-hidden bg-black">
-              <motion.img
-                src={movie.backdrop}
-                alt={movie.title}
-                animate={
-                  playing
-                    ? { scale: [1.04, 1.16, 1.08], x: [-8, 8, -4] }
-                    : undefined
-                }
-                transition={{
-                  duration: 12,
-                  repeat: Infinity,
-                  repeatType: 'reverse',
-                  ease: 'easeInOut',
-                }}
-                className="h-full w-full object-cover brightness-[0.62]"
-              />
-              {/* Widescreen cinema letterbox bars */}
-              <div className="pointer-events-none absolute top-0 inset-x-0 h-8 bg-black" />
-              <div className="pointer-events-none absolute bottom-0 inset-x-0 h-8 bg-black" />
+            {/* Full-Screen Cinema Stage */}
+            <div className="relative flex-1 w-full overflow-hidden bg-black">
+              {useYoutube && movie.trailerYoutubeId ? (
+                <iframe
+                  src={`https://www.youtube.com/embed/${movie.trailerYoutubeId}?autoplay=1&rel=0`}
+                  title={`${movie.title} Official Trailer`}
+                  className="h-full w-full border-0"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <>
+                  <motion.img
+                    src={movie.backdrop}
+                    alt={movie.title}
+                    animate={
+                      playing
+                        ? { scale: [1.04, 1.14, 1.06], x: [-8, 8, -4] }
+                        : undefined
+                    }
+                    transition={{
+                      duration: 12,
+                      repeat: Infinity,
+                      repeatType: 'reverse',
+                      ease: 'easeInOut',
+                    }}
+                    className="h-full w-full object-cover brightness-[0.62]"
+                  />
+                  {/* Widescreen cinema letterbox bars */}
+                  <div className="pointer-events-none absolute top-0 inset-x-0 h-8 bg-black" />
+                  <div className="pointer-events-none absolute bottom-0 inset-x-0 h-8 bg-black" />
 
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/30 px-8 text-center">
                 <AnimatePresence mode="wait">
@@ -243,10 +260,12 @@ export const TrailerPlayerModal: React.FC<TrailerPlayerModalProps> = ({
                   </button>
                 )}
               </div>
+                </>
+              )}
             </div>
 
             {/* Player Controls */}
-            <div className="flex items-center gap-3 border-t border-white/10 bg-[#0d0d13] px-4 py-2.5 text-xs text-white/75">
+            <div className="flex items-center gap-3 border-t border-white/10 bg-[#0d0d13] px-5 sm:px-10 py-3 text-xs text-white/75">
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
@@ -295,7 +314,7 @@ export const TrailerPlayerModal: React.FC<TrailerPlayerModalProps> = ({
                 )}
               </button>
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

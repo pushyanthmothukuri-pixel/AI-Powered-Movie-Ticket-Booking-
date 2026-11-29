@@ -151,13 +151,14 @@ export async function fetchUserBookingsFromDb(
 export async function createBookingInDb(
   userKey: string,
   theatreId: string,
-  booking: BookingRecord
+  booking: BookingRecord,
+  holderKey?: string
 ): Promise<BookingRecord> {
   let savedRecord = booking;
 
   if (getStoredToken()) {
     try {
-      savedRecord = await createBookingApi(theatreId, booking);
+      savedRecord = await createBookingApi(theatreId, booking, holderKey);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         throw new SeatConflictError(err.message);

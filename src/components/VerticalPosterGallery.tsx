@@ -70,7 +70,7 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
         mass: 0.7,
         opacity: { duration: 0.24 },
       }}
-      className="relative z-10 flex h-full w-full flex-col justify-center px-4 pt-[82px] sm:pt-[94px] lg:pt-[100px] pb-[74px] md:pb-6 md:pl-[108px] md:pr-8 lg:pl-[264px] lg:pr-[60px] xl:pr-[210px] transform-gpu"
+      className="relative z-10 flex h-full w-full flex-col justify-center px-4 pt-[82px] sm:pt-[94px] lg:pt-[100px] pb-[74px] md:pb-6 md:pl-[104px] md:pr-8 lg:pl-[264px] lg:pr-10 transform-gpu"
     >
       {/* Theme-colored top loading light sweep */}
       <motion.div

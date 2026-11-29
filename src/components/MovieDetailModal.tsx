@@ -121,61 +121,61 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
     <AnimatePresence>
       {movie && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.28 }}
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 sm:p-6 backdrop-blur-xl"
-          onClick={onClose}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 10 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
+          className="fixed inset-0 z-40 h-screen w-screen overflow-y-auto overflow-x-hidden bg-[#09090c] text-[#f3f3f6] cine-scrollbar transform-gpu"
           role="dialog"
           aria-modal="true"
           aria-label={movie.title}
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 18 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.97, y: 12 }}
-            transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.7 }}
-            onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-xl border border-white/10 bg-[#0d0d12] shadow-[0_30px_90px_rgba(0,0,0,0.9)] cine-scrollbar transform-gpu"
-          >
-            {/* Atmospheric Backdrop Header */}
-            <div className="relative h-64 sm:h-80 w-full overflow-hidden">
+          <div className="relative flex min-h-screen w-full flex-col">
+            {/* Full-Bleed Edge-to-Edge Atmospheric Backdrop Header */}
+            <div className="relative h-[42vh] sm:h-[52vh] w-full shrink-0 overflow-hidden">
               <img
                 src={movie.backdrop}
                 alt=""
-                className="h-full w-full object-cover object-center scale-105 brightness-75 blur-[2px]"
+                className="h-full w-full object-cover object-center scale-105 brightness-75 blur-[1px]"
               />
               <div
                 className="absolute inset-0"
                 style={{
                   background:
-                    'linear-gradient(180deg, rgba(13,13,18,0.35) 0%, rgba(13,13,18,0.72) 55%, #0d0d12 100%)',
+                    'linear-gradient(180deg, rgba(9,9,12,0.38) 0%, rgba(9,9,12,0.72) 58%, #09090c 100%)',
                 }}
               />
               <div
                 className="absolute inset-0"
                 style={{
                   background:
-                    'linear-gradient(90deg, #0d0d12 0%, rgba(13,13,18,0.45) 45%, rgba(13,13,18,0.8) 100%)',
+                    'linear-gradient(90deg, rgba(9,9,12,0.92) 0%, rgba(9,9,12,0.4) 48%, rgba(9,9,12,0.75) 100%)',
                 }}
               />
 
-              {/* Close button */}
-              <button
-                onClick={onClose}
-                className="absolute top-4 right-4 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-black/55 text-white/80 hover:border-white/35 hover:text-white backdrop-blur-md transition-colors cursor-pointer"
-                aria-label="Close details"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              {/* Full-Screen Top Navigation Bar */}
+              <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 sm:px-10 lg:px-14 py-5">
+                <button
+                  onClick={onClose}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/55 px-4 py-2 text-xs font-medium uppercase tracking-[0.16em] text-white/85 hover:border-white/35 hover:text-white transition-colors cursor-pointer"
+                >
+                  <span>&larr; Back to Discovery</span>
+                </button>
+                <button
+                  onClick={onClose}
+                  className="flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-black/60 text-white/80 hover:border-white/35 hover:text-white transition-colors cursor-pointer"
+                  aria-label="Close details"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
-            {/* Main Content */}
-            <div className="relative -mt-40 sm:-mt-48 px-5 pb-8 sm:px-9">
-              <div className="flex flex-col sm:flex-row gap-6 sm:gap-8 items-start">
+            {/* Full-Width Main Content Stage */}
+            <div className="relative z-10 -mt-36 sm:-mt-44 flex-1 w-full px-5 pb-14 sm:px-10 lg:px-16">
+              <div className="flex flex-col md:flex-row gap-7 lg:gap-12 items-start">
                 {/* Vertical Portrait Poster */}
-                <div className="w-36 sm:w-48 shrink-0 overflow-hidden rounded-[4px] border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.85)] aspect-[9/16]">
+                <div className="w-40 sm:w-52 lg:w-60 shrink-0 overflow-hidden rounded-md border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.9)] aspect-[9/16]">
                   <img
                     src={movie.poster}
                     alt={movie.title}
@@ -184,7 +184,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                 </div>
 
                 {/* Metadata & Actions */}
-                <div className="flex-1 pt-2 sm:pt-12">
+                <div className="flex-1 w-full pt-2 sm:pt-14">
                   <div className="flex flex-wrap items-center gap-2.5 text-xs uppercase tracking-[0.18em] text-white/65">
                     <span
                       className={`rounded-sm px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -450,7 +450,7 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                 onBookTickets(movie);
               }}
             />
-          </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

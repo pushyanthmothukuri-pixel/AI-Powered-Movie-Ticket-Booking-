@@ -347,6 +347,75 @@ class CineGoBackendTestSuite(unittest.TestCase):
     self.assertGreaterEqual(stats.json()['snackRevenue'], 180)
     self.assertGreaterEqual(stats.json()['totalReviews'], 1)
 
+  def test_08_checkout_blocked_by_active_other_hold(self) -> None:
+    # Holder X locks D4 -> Buyer Y (without holderKey X) cannot check out D4
+    hold = self._request(
+        'POST',
+        '/api/seats/hold',
+        json={
+            'movieId': 'orbit-zero',
+            'theatreId': 'cinego-imax-downtown',
+            'dateLabel': 'Today, Nov 29',
+            'showTime': '21:10',
+            'seats': ['D4'],
+            'holderKey': 'holder-x',
+            'holderName': 'Friend X',
+        },
+    )
+    self.assertEqual(hold.status_code, 200)
+
+    buyer = self._request(
+        'POST',
+        '/api/auth/google',
+        json={'email': 'buyer@gmail.com', 'displayName': 'Buyer'},
+    )
+    headers = {'Authorization': f'Bearer {buyer.json()["token"]}'}
+
+    blocked = self._request(
+        'POST',
+        '/api/bookings',
+        json={
+            'movieId': 'orbit-zero',
+            'movieTitle': 'Orbit Zero',
+            'poster': '/posters/scifi.jpg',
+            'theatreId': 'cinego-imax-downtown',
+            'theatreName': 'CINE GO Luxe IMAX',
+            'location': 'Indiranagar Luxe',
+            'dateLabel': 'Today, Nov 29',
+            'time': '21:10',
+            'format': 'IMAX 2D',
+            'seats': ['D4'],
+            'totalAmount': 420,
+            'ticketCode': 'CG-HOLDFAIL',
+            'holderKey': 'holder-y',
+        },
+        headers=headers,
+    )
+    self.assertEqual(blocked.status_code, 409)
+
+    # Holder X CAN complete checkout on their own held seat D4
+    allowed = self._request(
+        'POST',
+        '/api/bookings',
+        json={
+            'movieId': 'orbit-zero',
+            'movieTitle': 'Orbit Zero',
+            'poster': '/posters/scifi.jpg',
+            'theatreId': 'cinego-imax-downtown',
+            'theatreName': 'CINE GO Luxe IMAX',
+            'location': 'Indiranagar Luxe',
+            'dateLabel': 'Today, Nov 29',
+            'time': '21:10',
+            'format': 'IMAX 2D',
+            'seats': ['D4'],
+            'totalAmount': 420,
+            'ticketCode': 'CG-HOLDOK',
+            'holderKey': 'holder-x',
+        },
+        headers=headers,
+    )
+    self.assertEqual(allowed.status_code, 201)
+
 
 if __name__ == '__main__':
   unittest.main()

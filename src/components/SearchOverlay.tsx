@@ -85,7 +85,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
           aria-label="Search movies"
         >
           {/* Top Search Header */}
-          <div className="mx-auto w-full max-w-6xl px-5 pt-7 pb-5 sm:px-10">
+          <div className="w-full px-5 pt-7 pb-5 sm:px-10 lg:px-14">
             <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
               <div className="flex flex-1 items-center gap-3.5">
                 <Search className="h-5 w-5 text-[#e50914]" />
@@ -142,7 +142,7 @@ export const SearchOverlay: React.FC<SearchOverlayProps> = ({
           </div>
 
           {/* Matching Vertical Poster Results */}
-          <div className="mx-auto w-full max-w-6xl flex-1 overflow-y-auto px-5 pb-12 sm:px-10 cine-scrollbar">
+          <div className="w-full flex-1 overflow-y-auto px-5 pb-12 sm:px-10 lg:px-14 cine-scrollbar">
             {results.length === 0 ? (
               <div className="flex h-64 flex-col items-center justify-center text-center">
                 <Film className="h-8 w-8 text-white/20 mb-3" />

@@ -232,24 +232,18 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
     <AnimatePresence>
       {isOpen && (
         <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-xl"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: 8 }}
+          transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
+          className="fixed inset-0 z-50 h-screen w-screen flex flex-col bg-[#0b0b10] transform-gpu"
           role="dialog"
           aria-modal="true"
           aria-label="CINE GO Admin Studio"
         >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            onClick={(e) => e.stopPropagation()}
-            className="flex w-full max-w-4xl max-h-[88vh] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#0e0e14] shadow-[0_32px_90px_rgba(0,0,0,0.94)]"
-          >
-            {/* Header */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-6 py-4">
+          <div className="flex h-full w-full flex-col overflow-hidden bg-[#0b0b10]">
+            {/* Full-Width Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-6 py-4 lg:px-12">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#d4a853]">
                   Theatre Operations &amp; Database Console
@@ -451,7 +445,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
               )}
 
               {tab === 'verifier' && (
-                <div className="mx-auto max-w-xl space-y-5 py-2">
+                <div className="mx-auto w-full max-w-4xl space-y-5 py-4">
                   <div className="text-center">
                     <ShieldCheck className="mx-auto h-8 w-8 text-[#d4a853]" />
                     <h3 className="mt-2 text-lg font-medium text-white">
@@ -681,7 +675,7 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                 </form>
               )}
             </div>
-          </motion.div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

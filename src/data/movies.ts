@@ -107,6 +107,7 @@ export const MOVIES: Movie[] = [
     synopsis:
       'When a rogue tectonic weapon destabilizes the Himalayan ridge, a disavowed mountaineer must cross contested alpine warzones to disarm the core before midnight.',
     aiInsight: '98% match for viewers who love tactile stunt cinema & IMAX soundscapes.',
+    trailerYoutubeId: 'eRsGyueVLvQ',
     trailerPreviewTagline: 'Experience the ridge sequence in IMAX Laser.',
     formats: ['IMAX 2D', 'Dolby Atmos', '4DX'],
     staggerY: -22,
@@ -191,6 +192,7 @@ export const MOVIES: Movie[] = [
     synopsis:
       'Stranded on an unmapped Saturnian moon with dwindling oxygen and a fractured AI co-pilot, one astronaut decodes a beacon older than Earth.',
     aiInsight: '99% match — shot in native 1.43:1 IMAX aspect ratio.',
+    trailerYoutubeId: 'R6MlUcmOul8',
     trailerPreviewTagline: 'In the silence beyond Saturn, nobody hears the signal.',
     formats: ['IMAX 2D', 'Dolby Atmos', 'Laser 2D'],
     staggerY: -6,

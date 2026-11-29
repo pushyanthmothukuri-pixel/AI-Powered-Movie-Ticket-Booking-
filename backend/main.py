@@ -126,6 +126,7 @@ class BookingCreateBody(BaseModel):
   snacksTotal: float = 0.0
   promoCode: Optional[str] = None
   discountAmount: float = 0.0
+  holderKey: Optional[str] = None
 
 
 class WatchlistToggleBody(BaseModel):
@@ -931,6 +932,25 @@ def create_booking(
   conn = get_connection()
   try:
     conn.execute('BEGIN IMMEDIATE;')
+    _cleanup_expired_holds(conn)
+    for seat_id in seats_clean:
+      active_hold = conn.execute(
+          """
+          SELECT holder_key FROM seat_holds
+          WHERE movie_id = ? AND theatre_id = ? AND date_label = ? AND show_time = ? AND seat_id = ?
+          """,
+          (body.movieId, body.theatreId, body.dateLabel, body.time, seat_id),
+      ).fetchone()
+      if active_hold and active_hold['holder_key'] != (body.holderKey or ''):
+        conn.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f'Seat {seat_id} is currently held in another active'
+                ' session. Please pick an available seat.'
+            ),
+        )
+
     snacks_payload = [s.model_dump() for s in body.snacks] if body.snacks else []
     conn.execute(
         """

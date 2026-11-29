@@ -7,6 +7,7 @@ import {
   Clock,
   Download,
   MapPin,
+  Printer,
   QrCode,
   ScanLine,
   Ticket,
@@ -103,24 +104,29 @@ export const QrCodeImage: React.FC<QrCodeImageProps> = ({
 async function downloadTicketPng(booking: BookingRecord): Promise<void> {
   const payload = buildTicketQrPayload(booking);
   const qrUrl = await QRCode.toDataURL(payload, {
-    width: 320,
+    width: 640,
     margin: 2,
     errorCorrectionLevel: 'M',
     color: { dark: '#09090c', light: '#f7f7fa' },
   });
 
+  // High-DPI 2x Retina export (1520x840 physical pixels -> 760x420 logical layout)
+  const scale = 2;
+  const width = 760;
+  const height = 420;
   const canvas = document.createElement('canvas');
-  canvas.width = 760;
-  canvas.height = 420;
+  canvas.width = width * scale;
+  canvas.height = height * scale;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
+  ctx.scale(scale, scale);
 
   // Charcoal pass card background
   ctx.fillStyle = '#0d0d13';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = 'rgba(255,255,255,0.16)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+  ctx.strokeRect(12, 12, width - 24, height - 24);
 
   // Header brand
   ctx.fillStyle = '#e50914';
@@ -227,18 +233,18 @@ export const TicketQrModal: React.FC<TicketQrModalProps> = ({
           exit={{ opacity: 0 }}
           transition={{ duration: 0.25 }}
           onClick={onClose}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-xl"
+          className="fixed inset-0 z-50 h-screen w-screen flex items-center justify-center bg-[#09090c] p-5 sm:p-10 overflow-y-auto cine-scrollbar"
           role="dialog"
           aria-modal="true"
           aria-label={`Ticket QR Pass for ${booking.movieTitle}`}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 16 }}
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, scale: 0.96, y: 8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md overflow-hidden rounded-2xl border border-white/15 bg-[#0f0f15] shadow-[0_32px_90px_rgba(0,0,0,0.92)]"
+            className="relative w-full max-w-3xl overflow-hidden rounded-2xl border border-white/15 bg-[#0f0f15] shadow-[0_32px_90px_rgba(0,0,0,0.92)]"
           >
             {/* Top Ticket Header Strip */}
             <div className="relative flex items-center gap-4 border-b border-dashed border-white/15 bg-[#14141d] p-5">
@@ -352,6 +358,15 @@ export const TicketQrModal: React.FC<TicketQrModalProps> = ({
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>Download E-Ticket</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1.5 text-xs font-medium text-white/80 hover:border-white/25 hover:text-white transition-colors cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5 text-white/75" />
+                  <span>Print Pass</span>
                 </button>
 
                 <button

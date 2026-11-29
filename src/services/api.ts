@@ -222,7 +222,8 @@ export async function listBookingsApi(): Promise<BookingRecord[]> {
 
 export async function createBookingApi(
   theatreId: string,
-  booking: BookingRecord
+  booking: BookingRecord,
+  holderKey?: string
 ): Promise<BookingRecord> {
   const data = await apiFetch<{ booking: BookingRecord }>(
     '/api/bookings',
@@ -245,6 +246,7 @@ export async function createBookingApi(
         snacksTotal: booking.snacksTotal ?? 0,
         promoCode: booking.promoCode ?? null,
         discountAmount: booking.discountAmount ?? 0,
+        holderKey: holderKey ?? null,
       }),
     },
     true
