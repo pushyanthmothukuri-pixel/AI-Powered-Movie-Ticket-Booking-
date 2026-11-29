@@ -89,7 +89,7 @@ interface BookingPreset {
 }
 
 export function App() {
-  const [showIntro, setShowIntro] = useState(true);
+  const [showIntro, setShowIntro] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userKey, setUserKey] = useState('');
 
@@ -215,6 +215,7 @@ export function App() {
       setUserKey(key);
       setUserName(name);
       setPreferredFormat(fmt);
+      setShowIntro(true);
       setIsAuthenticated(true);
 
       const dbBookings = await fetchUserBookingsFromDb(key);
@@ -436,6 +437,7 @@ export function App() {
             setPreferredFormat(authUser.preferredFormat);
             setActiveSection('home');
             setSelectedCategoryId(null);
+            setShowIntro(true);
             setIsAuthenticated(true);
 
             void (async () => {
@@ -715,7 +717,7 @@ export function App() {
         </motion.div>
       )}
     </AnimatePresence>
-    {showIntro && (
+    {isAuthenticated && showIntro && (
       <CinematicIntroView
         key="cine-go-intro"
         onComplete={() => setShowIntro(false)}

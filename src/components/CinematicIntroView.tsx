@@ -60,10 +60,10 @@ export const CinematicIntroView: React.FC<CinematicIntroViewProps> = ({
 
   useEffect(() => {
     const timers = [
-      setTimeout(() => setStage('read'), 550),
-      setTimeout(() => setStage('rip'), 1650),
-      setTimeout(() => setStage('fly'), 2400),
-      setTimeout(() => onComplete(), 3850),
+      setTimeout(() => setStage('read'), 750),
+      setTimeout(() => setStage('rip'), 2650),
+      setTimeout(() => setStage('fly'), 3300),
+      setTimeout(() => onComplete(), 4550),
     ];
 
     return () => timers.forEach(clearTimeout);
@@ -206,105 +206,97 @@ export const CinematicIntroView: React.FC<CinematicIntroViewProps> = ({
         </defs>
       </svg>
 
-      {/* LEFT TORN PAPER HALF ("CINE") — rips slightly then curls and flies left */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.94, x: '0vw', y: '0vh', rotateZ: 0, rotateY: 0 }}
-        animate={
-          isFlying
-            ? {
-                opacity: [1, 1, 0.85, 0],
-                scale: [1, 1.04, 0.92, 0.82],
-                x: ['0vw', '-22vw', '-68vw', '-115vw'],
-                y: ['0vh', '-4vh', '-12vh', '-20vh'],
-                rotateZ: [0, -7, -18, -28],
-                rotateY: [0, 18, 42, 62],
-                rotateX: [0, 6, 14, 18],
-              }
-            : isRipping
-            ? {
-                opacity: 1,
-                scale: 1,
-                x: '-1.8vw',
-                y: '0.5vh',
-                rotateZ: -1.4,
-                rotateY: 6,
-                rotateX: 1.5,
-              }
-            : {
-                opacity: 1,
-                scale: 1,
-                x: '0vw',
-                y: '0vh',
-                rotateZ: 0,
-                rotateY: 0,
-                rotateX: 0,
-              }
-        }
-        transition={
-          isFlying
-            ? { duration: 1.35, ease: [0.45, 0, 0.2, 1] }
-            : isRipping
-            ? { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
-            : { duration: 0.65, ease: [0.16, 1, 0.3, 1] }
-        }
-        style={{
-          clipPath: 'url(#cinego-tear-left)',
-          transformOrigin: '15% 85%',
-        }}
-        className="absolute inset-0 transform-gpu will-change-transform drop-shadow-[16px_12px_36px_rgba(0,0,0,0.85)]"
-      >
-        {renderBookPageSurface('left')}
-      </motion.div>
+      {/* Unbroken Single Sheet during Open & Read — Zero early seam before the end tear */}
+      {!isRipping && !isFlying && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.94 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
+          className="absolute inset-0 z-10 transform-gpu"
+        >
+          {renderBookPageSurface('left')}
+        </motion.div>
+      )}
 
-      {/* RIGHT TORN PAPER HALF ("GO") — rips slightly then curls and flies right */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.94, x: '0vw', y: '0vh', rotateZ: 0, rotateY: 0 }}
-        animate={
-          isFlying
-            ? {
-                opacity: [1, 1, 0.85, 0],
-                scale: [1, 1.05, 0.9, 0.8],
-                x: ['0vw', '24vw', '70vw', '118vw'],
-                y: ['0vh', '3vh', '10vh', '16vh'],
-                rotateZ: [0, 8, 20, 30],
-                rotateY: [0, -18, -44, -64],
-                rotateX: [0, -5, -12, -16],
-              }
-            : isRipping
-            ? {
-                opacity: 1,
-                scale: 1,
-                x: '1.8vw',
-                y: '-0.5vh',
-                rotateZ: 1.6,
-                rotateY: -6,
-                rotateX: -1.5,
-              }
-            : {
-                opacity: 1,
-                scale: 1,
-                x: '0vw',
-                y: '0vh',
-                rotateZ: 0,
-                rotateY: 0,
-                rotateX: 0,
-              }
-        }
-        transition={
-          isFlying
-            ? { duration: 1.38, ease: [0.45, 0, 0.2, 1] }
-            : isRipping
-            ? { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
-            : { duration: 0.65, ease: [0.16, 1, 0.3, 1] }
-        }
-        style={{
-          clipPath: 'url(#cinego-tear-right)',
-          transformOrigin: '85% 85%',
-        }}
-        className="absolute inset-0 transform-gpu will-change-transform drop-shadow-[-16px_12px_36px_rgba(0,0,0,0.85)]"
-      >
-        {renderBookPageSurface('right')}
-      </motion.div>
+      {/* LEFT TORN PAPER HALF ("CINE") — only separates at end during rip & fly */}
+      {(isRipping || isFlying) && (
+        <motion.div
+          initial={{ opacity: 1, scale: 1, x: '0vw', y: '0vh', rotateZ: 0, rotateY: 0 }}
+          animate={
+            isFlying
+              ? {
+                  opacity: [1, 1, 0.85, 0],
+                  scale: [1, 1.04, 0.92, 0.82],
+                  x: ['0vw', '-22vw', '-68vw', '-115vw'],
+                  y: ['0vh', '-4vh', '-12vh', '-20vh'],
+                  rotateZ: [0, -7, -18, -28],
+                  rotateY: [0, 18, 42, 62],
+                  rotateX: [0, 6, 14, 18],
+                }
+              : {
+                  opacity: 1,
+                  scale: 1,
+                  x: '-1.8vw',
+                  y: '0.5vh',
+                  rotateZ: -1.4,
+                  rotateY: 6,
+                  rotateX: 1.5,
+                }
+          }
+          transition={
+            isFlying
+              ? { duration: 1.25, ease: [0.45, 0, 0.2, 1] }
+              : { duration: 0.62, ease: [0.22, 1, 0.36, 1] }
+          }
+          style={{
+            clipPath: 'url(#cinego-tear-left)',
+            transformOrigin: '15% 85%',
+          }}
+          className="absolute inset-0 transform-gpu will-change-transform drop-shadow-[16px_12px_36px_rgba(0,0,0,0.85)]"
+        >
+          {renderBookPageSurface('left')}
+        </motion.div>
+      )}
+
+      {/* RIGHT TORN PAPER HALF ("GO") — only separates at end during rip & fly */}
+      {(isRipping || isFlying) && (
+        <motion.div
+          initial={{ opacity: 1, scale: 1, x: '0vw', y: '0vh', rotateZ: 0, rotateY: 0 }}
+          animate={
+            isFlying
+              ? {
+                  opacity: [1, 1, 0.85, 0],
+                  scale: [1, 1.05, 0.9, 0.8],
+                  x: ['0vw', '24vw', '70vw', '118vw'],
+                  y: ['0vh', '3vh', '10vh', '16vh'],
+                  rotateZ: [0, 8, 20, 30],
+                  rotateY: [0, -18, -44, -64],
+                  rotateX: [0, -5, -12, -16],
+                }
+              : {
+                  opacity: 1,
+                  scale: 1,
+                  x: '1.8vw',
+                  y: '-0.5vh',
+                  rotateZ: 1.6,
+                  rotateY: -6,
+                  rotateX: -1.5,
+                }
+          }
+          transition={
+            isFlying
+              ? { duration: 1.28, ease: [0.45, 0, 0.2, 1] }
+              : { duration: 0.62, ease: [0.22, 1, 0.36, 1] }
+          }
+          style={{
+            clipPath: 'url(#cinego-tear-right)',
+            transformOrigin: '85% 85%',
+          }}
+          className="absolute inset-0 transform-gpu will-change-transform drop-shadow-[-16px_12px_36px_rgba(0,0,0,0.85)]"
+        >
+          {renderBookPageSurface('right')}
+        </motion.div>
+      )}
 
       {/* Progressive Top-to-Bottom Tear Line Unzipping Down the Paper Fiber Seam */}
       {isRipping && (
