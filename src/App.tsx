@@ -427,12 +427,7 @@ export function App() {
       transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
     >
       <AnimatePresence mode="wait">
-      {showIntro ? (
-        <CinematicIntroView
-          key="cine-go-intro"
-          onComplete={() => setShowIntro(false)}
-        />
-      ) : !isAuthenticated ? (
+      {!isAuthenticated ? (
         <OtpLoginView
           key="otp-login-gate"
           onSuccess={(authUser: AuthUser) => {
@@ -720,6 +715,12 @@ export function App() {
         </motion.div>
       )}
     </AnimatePresence>
+    {showIntro && (
+      <CinematicIntroView
+        key="cine-go-intro"
+        onComplete={() => setShowIntro(false)}
+      />
+    )}
     </MotionConfig>
   );
 }
