@@ -16,7 +16,7 @@ import { BookingRecord } from '../types/cinema';
 
 /** Build human-readable ticket payload encoded into the QR so any scanner shows full ticket details. */
 export function buildTicketQrPayload(booking: BookingRecord): string {
-  return [
+  const lines = [
     'CINE GO E-TICKET',
     `PASS: ${booking.ticketCode}`,
     `MOVIE: ${booking.movieTitle}`,
@@ -25,9 +25,23 @@ export function buildTicketQrPayload(booking: BookingRecord): string {
     `SHOWTIME: ${booking.time}`,
     `FORMAT: ${booking.format}`,
     `SEATS: ${booking.seats.join(', ')}`,
+  ];
+  if (booking.snacks && booking.snacks.length > 0) {
+    const snackStr = booking.snacks
+      .map((s) => `${s.qty}x ${s.name}`)
+      .join(', ');
+    lines.push(`COMBOS: ${snackStr}`);
+  }
+  if (booking.promoCode) {
+    lines.push(
+      `PROMO: ${booking.promoCode} (-₹${booking.discountAmount ?? 0})`
+    );
+  }
+  lines.push(
     `TOTAL: ₹${booking.totalAmount}`,
-    `STATUS: ${(booking.ticketStatus ?? 'confirmed').toUpperCase()}`,
-  ].join('\n');
+    `STATUS: ${(booking.ticketStatus ?? 'confirmed').toUpperCase()}`
+  );
+  return lines.join('\n');
 }
 
 interface QrCodeImageProps {
@@ -137,14 +151,23 @@ async function downloadTicketPng(booking: BookingRecord): Promise<void> {
 
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 20px sans-serif';
-  ctx.fillText(`Total Paid: ₹${booking.totalAmount}`, 36, 318);
+  ctx.fillText(`Total Paid: ₹${booking.totalAmount}`, 36, 314);
+
+  if (booking.snacks && booking.snacks.length > 0) {
+    ctx.fillStyle = '#e9c478';
+    ctx.font = '13px sans-serif';
+    const comboText = booking.snacks
+      .map((s) => `${s.qty}x ${s.name}`)
+      .join(' · ');
+    ctx.fillText(`Combos: ${comboText}`, 36, 342);
+  }
 
   ctx.fillStyle = '#6ee7b7';
   ctx.font = '14px sans-serif';
   ctx.fillText(
     `Status: ${(booking.ticketStatus ?? 'confirmed').toUpperCase()}`,
     36,
-    366
+    372
   );
 
   // Draw QR code on right side

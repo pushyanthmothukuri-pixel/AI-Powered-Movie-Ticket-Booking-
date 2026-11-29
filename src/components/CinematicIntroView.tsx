@@ -11,26 +11,21 @@ type IntroStage = 'dolby' | 'atmos' | 'ai-cinema' | 'cinego' | 'exit';
 const FLY_TO_SCREEN_VARIANTS = {
   initial: {
     opacity: 0,
-    scale: 3.6,
-    filter: 'blur(20px)',
-    letterSpacing: '0.32em',
+    scale: 2.6,
   },
   animate: {
     opacity: 1,
     scale: 1,
-    filter: 'blur(0px)',
-    letterSpacing: '0.16em',
     transition: {
-      duration: 0.72,
+      duration: 0.56,
       ease: [0.16, 1, 0.3, 1] as const,
     },
   },
   exit: {
     opacity: 0,
-    scale: 0.84,
-    filter: 'blur(10px)',
+    scale: 0.88,
     transition: {
-      duration: 0.32,
+      duration: 0.24,
       ease: [0.4, 0, 1, 1] as const,
     },
   },
@@ -190,21 +185,17 @@ export const CinematicIntroView: React.FC<CinematicIntroViewProps> = ({
                   key="word-cinego"
                   initial={{
                     opacity: 0,
-                    scale: 4.1,
-                    filter: 'blur(24px)',
-                    letterSpacing: '0.36em',
+                    scale: 2.8,
                   }}
                   animate={{
                     opacity: 1,
                     scale: 1,
-                    filter: 'blur(0px)',
-                    letterSpacing: '0.16em',
                   }}
                   transition={{
-                    duration: 0.85,
+                    duration: 0.65,
                     ease: [0.16, 1, 0.3, 1],
                   }}
-                  className="flex flex-col items-center text-center"
+                  className="flex flex-col items-center text-center transform-gpu"
                 >
                   <div className="flex items-center justify-center gap-4 sm:gap-6">
                     <span className="font-display text-[74px] sm:text-[118px] lg:text-[138px] leading-none text-white drop-shadow-[0_0_32px_rgba(255,255,255,0.55)]">

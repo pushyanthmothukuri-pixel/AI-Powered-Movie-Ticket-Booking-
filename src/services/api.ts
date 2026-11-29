@@ -1,4 +1,9 @@
-import { BookingRecord, Movie } from '../types/cinema';
+import {
+  BookingRecord,
+  Movie,
+  MovieMatchInfo,
+  MovieReview,
+} from '../types/cinema';
 
 const TOKEN_STORAGE_KEY = 'cinego_access_token';
 
@@ -151,6 +156,8 @@ export async function updateProfileApi(
 export interface HeldSeatInfo {
   seatId: string;
   holderKey: string;
+  holderName?: string;
+  roomCode?: string | null;
   expiresAt: number;
 }
 
@@ -185,7 +192,9 @@ export async function holdSeatsApi(
   dateLabel: string,
   showTime: string,
   seats: string[],
-  holderKey: string
+  holderKey: string,
+  holderName = 'Viewer',
+  roomCode?: string | null
 ): Promise<SeatSnapshotResponse> {
   return apiFetch<SeatSnapshotResponse>('/api/seats/hold', {
     method: 'POST',
@@ -196,6 +205,8 @@ export async function holdSeatsApi(
       showTime,
       seats,
       holderKey,
+      holderName,
+      roomCode: roomCode ?? null,
     }),
   });
 }
@@ -230,6 +241,10 @@ export async function createBookingApi(
         seats: booking.seats,
         totalAmount: booking.totalAmount,
         ticketCode: booking.ticketCode,
+        snacks: booking.snacks ?? [],
+        snacksTotal: booking.snacksTotal ?? 0,
+        promoCode: booking.promoCode ?? null,
+        discountAmount: booking.discountAmount ?? 0,
       }),
     },
     true
@@ -331,6 +346,9 @@ export interface AdminAnalyticsResponse {
   totalSeatsSold: number;
   admittedPasses: number;
   totalRevenue: number;
+  ticketRevenue?: number;
+  snackRevenue?: number;
+  totalReviews?: number;
   rowHeatmap?: { row: string; count: number }[];
   pricingTips?: string[];
   movieBreakdown: {
@@ -361,4 +379,102 @@ export async function verifyGateTicketApi(
     method: 'POST',
     body: JSON.stringify({ codeOrPayload, markAdmitted }),
   });
+}
+
+export interface GroupRoomInfo {
+  code: string;
+  movieId: string;
+  theatreId: string;
+  dateLabel: string;
+  showTime: string;
+  hostName: string;
+}
+
+export async function createGroupRoomApi(
+  movieId: string,
+  theatreId: string,
+  dateLabel: string,
+  showTime: string,
+  hostName: string
+): Promise<GroupRoomInfo> {
+  return apiFetch('/api/rooms', {
+    method: 'POST',
+    body: JSON.stringify({
+      movieId,
+      theatreId,
+      dateLabel,
+      showTime,
+      hostName,
+    }),
+  });
+}
+
+export async function getGroupRoomApi(code: string): Promise<GroupRoomInfo> {
+  return apiFetch(`/api/rooms/${encodeURIComponent(code)}`, {
+    method: 'GET',
+  });
+}
+
+export interface PromoValidationResponse {
+  valid: boolean;
+  code: string;
+  discountAmount: number;
+  message: string;
+}
+
+export async function validatePromoApi(
+  code: string,
+  subtotal: number,
+  bookingFormat: string
+): Promise<PromoValidationResponse> {
+  return apiFetch('/api/promos/validate', {
+    method: 'POST',
+    body: JSON.stringify({ code, subtotal, bookingFormat }),
+  });
+}
+
+export interface MovieReviewsResponse {
+  reviews: MovieReview[];
+  averageRating: number | null;
+  reviewCount: number;
+  aiPulse: string[];
+}
+
+export async function listMovieReviewsApi(
+  movieId: string
+): Promise<MovieReviewsResponse> {
+  return apiFetch(`/api/movies/${encodeURIComponent(movieId)}/reviews`, {
+    method: 'GET',
+  });
+}
+
+export async function createMovieReviewApi(
+  movieId: string,
+  rating: number,
+  comment: string
+): Promise<MovieReview> {
+  const data = await apiFetch<{ review: MovieReview }>(
+    `/api/movies/${encodeURIComponent(movieId)}/reviews`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ rating, comment }),
+    },
+    true
+  );
+  return data.review;
+}
+
+export async function getRecommendationsApi(): Promise<
+  Record<string, MovieMatchInfo>
+> {
+  try {
+    const data = await apiFetch<{ matches: Record<string, MovieMatchInfo> }>(
+      '/api/recommendations',
+      { method: 'GET' },
+      true
+    );
+    return data.matches;
+  } catch {
+    return {};
+  }
 }

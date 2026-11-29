@@ -5,19 +5,29 @@ import {
   Check,
   Clock,
   Globe,
+  MessageSquareHeart,
   Play,
+  Send,
+  ShieldCheck,
   Sparkles,
   Star,
   Ticket,
   UserCheck,
   X,
 } from 'lucide-react';
-import { Movie } from '../types/cinema';
+import {
+  createMovieReviewApi,
+  listMovieReviewsApi,
+} from '../services/api';
+import { Movie, MovieMatchInfo, MovieReview } from '../types/cinema';
 import { TrailerPlayerModal } from './TrailerPlayerModal';
 
 interface MovieDetailModalProps {
   movie: Movie | null;
   isInMyList: boolean;
+  matchInfo?: MovieMatchInfo;
+  canReview?: boolean;
+  onNotify?: (msg: string) => void;
   onToggleMyList: (movieId: string) => void;
   onClose: () => void;
   onBookTickets: (movie: Movie) => void;
@@ -26,15 +36,72 @@ interface MovieDetailModalProps {
 export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
   movie,
   isInMyList,
+  matchInfo,
+  canReview = false,
+  onNotify,
   onToggleMyList,
   onClose,
   onBookTickets,
 }) => {
   const [trailerOpen, setTrailerOpen] = useState(false);
+  const [reviews, setReviews] = useState<MovieReview[]>([]);
+  const [avgReview, setAvgReview] = useState<number | null>(null);
+  const [aiPulse, setAiPulse] = useState<string[]>([]);
+  const [myRating, setMyRating] = useState<number>(5);
+  const [myComment, setMyComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   useEffect(() => {
     setTrailerOpen(false);
-  }, [movie?.id]);
+    setReviewError(null);
+    if (!movie) return;
+    let active = true;
+    listMovieReviewsApi(movie.id)
+      .then((res) => {
+        if (!active) return;
+        setReviews(res.reviews);
+        setAvgReview(res.averageRating);
+        setAiPulse(res.aiPulse);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAiPulse([
+          `Best experienced in ${movie.formats[0] ?? 'IMAX 2D'} for spatial audio clarity.`,
+          `Praised for ${movie.genres.slice(0, 2).join(' & ')} tension and finale.`,
+        ]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [movie]);
+
+  const handleSubmitReview = async () => {
+    if (!movie || myComment.trim().length < 4) return;
+    setSubmittingReview(true);
+    setReviewError(null);
+    try {
+      const created = await createMovieReviewApi(
+        movie.id,
+        myRating,
+        myComment.trim()
+      );
+      setReviews((prev) => [
+        created,
+        ...prev.filter((r) => r.authorName !== created.authorName),
+      ]);
+      setMyComment('');
+      onNotify?.('Verified Buyer Review published!');
+    } catch (err) {
+      setReviewError(
+        err instanceof Error
+          ? err.message
+          : 'Book a ticket for this film to unlock Verified Buyer reviews.'
+      );
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -67,10 +134,10 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 12 }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            exit={{ opacity: 0, scale: 0.97, y: 12 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.7 }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-xl border border-white/10 bg-[#0d0d12] shadow-[0_30px_90px_rgba(0,0,0,0.9)] cine-scrollbar"
+            className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-xl border border-white/10 bg-[#0d0d12] shadow-[0_30px_90px_rgba(0,0,0,0.9)] cine-scrollbar transform-gpu"
           >
             {/* Atmospheric Backdrop Header */}
             <div className="relative h-64 sm:h-80 w-full overflow-hidden">
@@ -134,6 +201,11 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                     <span className="rounded border border-white/15 px-1.5 py-0.5 text-[11px]">
                       {movie.ageRating}
                     </span>
+                    {matchInfo && (
+                      <span className="rounded-full border border-[#d4a853]/45 bg-[#d4a853]/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#e9c478]">
+                        {matchInfo.score}% Match
+                      </span>
+                    )}
                   </div>
 
                   <h1 className="mt-3 font-display text-4xl sm:text-6xl tracking-[0.06em] text-white leading-none">
@@ -250,6 +322,119 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                         ))}
                       </ul>
                     </div>
+                  </div>
+
+                  {/* AI Audience Pulse & Verified Buyer Reviews */}
+                  <div className="mt-6 space-y-3 border-t border-white/[0.07] pt-5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <MessageSquareHeart className="h-4 w-4 text-[#d4a853]" />
+                        <span className="text-xs font-semibold uppercase tracking-[0.18em] text-white/90">
+                          AI Audience Pulse &amp; Verified Reviews
+                        </span>
+                      </div>
+                      {avgReview !== null && (
+                        <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                          {avgReview} / 5 ({reviews.length} verified)
+                        </span>
+                      )}
+                    </div>
+
+                    {aiPulse.length > 0 && (
+                      <ul className="space-y-1 rounded-lg border border-white/[0.07] bg-white/[0.025] p-3 text-xs text-white/75">
+                        {aiPulse.map((point) => (
+                          <li key={point} className="flex items-start gap-2">
+                            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d4a853]" />
+                            <span>{point}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {/* Submit Verified Buyer Review */}
+                    <div className="rounded-lg border border-white/[0.08] bg-black/35 p-3">
+                      {canReview ? (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-300">
+                              <ShieldCheck className="h-3.5 w-3.5" />
+                              Ticket Verified — Rate this film
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {[1, 2, 3, 4, 5].map((starVal) => (
+                                <button
+                                  key={starVal}
+                                  type="button"
+                                  onClick={() => setMyRating(starVal)}
+                                  className="p-0.5 cursor-pointer"
+                                  aria-label={`Rate ${starVal} stars`}
+                                >
+                                  <Star
+                                    className={`h-4 w-4 ${
+                                      starVal <= myRating
+                                        ? 'fill-[#d4a853] text-[#d4a853]'
+                                        : 'text-white/25'
+                                    }`}
+                                  />
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              value={myComment}
+                              onChange={(e) => setMyComment(e.target.value)}
+                              placeholder="Share a spoiler-free takeaway for fellow viewers..."
+                              className="w-full rounded-lg border border-white/12 bg-white/[0.04] px-3 py-1.5 text-xs text-white placeholder:text-white/35 focus:border-[#d4a853] focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              disabled={submittingReview || myComment.trim().length < 4}
+                              onClick={() => void handleSubmitReview()}
+                              className="inline-flex items-center gap-1 rounded-lg bg-[#e50914] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#f6121d] disabled:opacity-40 cursor-pointer shrink-0"
+                            >
+                              <Send className="h-3 w-3" />
+                              Post
+                            </button>
+                          </div>
+                          {reviewError && (
+                            <p className="text-[11px] text-[#ff8890]">
+                              {reviewError}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="flex items-center gap-2 text-[11.5px] text-white/55">
+                          <ShieldCheck className="h-3.5 w-3.5 text-white/40 shrink-0" />
+                          Verified Buyers Only — Book a ticket for {movie.title} to submit a verified rating.
+                        </p>
+                      )}
+                    </div>
+
+                    {reviews.length > 0 && (
+                      <div className="space-y-2">
+                        {reviews.slice(0, 4).map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-xs"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-white">
+                                {rev.authorName}{' '}
+                                <span className="ml-1 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[9.5px] text-emerald-300">
+                                  Verified Ticket
+                                </span>
+                              </span>
+                              <span className="text-[#d4a853]">
+                                {'★'.repeat(rev.rating)}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-white/75">{rev.comment}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

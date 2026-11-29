@@ -102,6 +102,13 @@ class ProfileUpdateBody(BaseModel):
   preferredFormat: str = Field(..., min_length=2, max_length=32)
 
 
+class SnackOrderItem(BaseModel):
+  id: str
+  name: str
+  qty: int = Field(..., ge=1, le=20)
+  price: float = Field(..., ge=0)
+
+
 class BookingCreateBody(BaseModel):
   movieId: str
   movieTitle: str
@@ -115,6 +122,10 @@ class BookingCreateBody(BaseModel):
   seats: List[str] = Field(..., min_length=1)
   totalAmount: float
   ticketCode: str
+  snacks: Optional[List[SnackOrderItem]] = None
+  snacksTotal: float = 0.0
+  promoCode: Optional[str] = None
+  discountAmount: float = 0.0
 
 
 class WatchlistToggleBody(BaseModel):
@@ -163,6 +174,27 @@ class SeatHoldBody(BaseModel):
   showTime: str
   seats: List[str]
   holderKey: str
+  holderName: str = 'Viewer'
+  roomCode: Optional[str] = None
+
+
+class RoomCreateBody(BaseModel):
+  movieId: str
+  theatreId: str
+  dateLabel: str
+  showTime: str
+  hostName: str = 'Cinephile Host'
+
+
+class PromoValidateBody(BaseModel):
+  code: str
+  subtotal: float = Field(..., ge=0)
+  bookingFormat: str = 'IMAX 2D'
+
+
+class ReviewCreateBody(BaseModel):
+  rating: int = Field(..., ge=1, le=5)
+  comment: str = Field(..., min_length=4, max_length=400)
 
 
 # In-memory SSE subscribers for live seat hold/booking broadcasts
@@ -197,7 +229,7 @@ def _fetch_seat_snapshot(
   ).fetchall()
   hold_rows = conn.execute(
       """
-      SELECT seat_id, holder_key, expires_at FROM seat_holds
+      SELECT seat_id, holder_key, holder_name, room_code, expires_at FROM seat_holds
       WHERE movie_id = ? AND theatre_id = ? AND date_label = ? AND show_time = ?
       """,
       (movie_id, theatre_id, date_label, show_time),
@@ -208,6 +240,8 @@ def _fetch_seat_snapshot(
           {
               'seatId': r['seat_id'],
               'holderKey': r['holder_key'],
+              'holderName': r['holder_name'],
+              'roomCode': r['room_code'],
               'expiresAt': r['expires_at'],
           }
           for r in hold_rows
@@ -250,6 +284,12 @@ def _serialize_user(row: sqlite3.Row) -> dict:
 
 
 def _serialize_booking(r: sqlite3.Row) -> dict:
+  snacks_raw = r['snacks_json'] if 'snacks_json' in r.keys() else '[]'
+  snacks_total = r['snacks_total'] if 'snacks_total' in r.keys() else 0.0
+  promo_code = r['promo_code'] if 'promo_code' in r.keys() else None
+  discount_amount = (
+      r['discount_amount'] if 'discount_amount' in r.keys() else 0.0
+  )
   return {
       'id': r['id'],
       'movieId': r['movie_id'],
@@ -266,6 +306,10 @@ def _serialize_booking(r: sqlite3.Row) -> dict:
       'ticketCode': r['ticket_code'],
       'ticketStatus': r['ticket_status'],
       'admittedAt': r['admitted_at'],
+      'snacks': json.loads(snacks_raw or '[]'),
+      'snacksTotal': float(snacks_total or 0.0),
+      'promoCode': promo_code,
+      'discountAmount': float(discount_amount or 0.0),
   }
 
 
@@ -315,6 +359,25 @@ def get_current_user(authorization: Optional[str] = Header(default=None)) -> dic
           detail='User account not found.',
       )
     return _serialize_user(row)
+  finally:
+    conn.close()
+
+
+def get_optional_current_user(
+    authorization: Optional[str] = Header(default=None),
+) -> Optional[dict]:
+  if not authorization or not authorization.lower().startswith('bearer '):
+    return None
+  token = authorization.split(' ', 1)[1].strip()
+  payload = decode_access_token(token)
+  if not payload:
+    return None
+  conn = get_connection()
+  try:
+    row = conn.execute(
+        'SELECT * FROM users WHERE user_key = ?', (payload['sub'],)
+    ).fetchone()
+    return _serialize_user(row) if row else None
   finally:
     conn.close()
 
@@ -627,6 +690,14 @@ def admin_analytics() -> dict:
     ).fetchall()
 
     total_revenue = sum(float(r['total_amount']) for r in booking_rows)
+    snack_revenue = sum(
+        float(r['snacks_total'] or 0.0)
+        if 'snacks_total' in r.keys()
+        else 0.0
+        for r in booking_rows
+    )
+    ticket_revenue = max(0.0, total_revenue - snack_revenue)
+    total_reviews = conn.execute('SELECT COUNT(*) FROM reviews').fetchone()[0]
     total_seats_sold = sum(len(json.loads(r['seats_json'])) for r in booking_rows)
     admitted_passes = sum(
         1 for r in booking_rows if r['ticket_status'] == 'admitted'
@@ -678,6 +749,9 @@ def admin_analytics() -> dict:
         'totalSeatsSold': total_seats_sold,
         'admittedPasses': admitted_passes,
         'totalRevenue': round(total_revenue, 2),
+        'ticketRevenue': round(ticket_revenue, 2),
+        'snackRevenue': round(snack_revenue, 2),
+        'totalReviews': total_reviews,
         'rowHeatmap': [
             {'row': k, 'count': v} for k, v in row_heatmap.items()
         ],
@@ -759,8 +833,8 @@ def hold_seats(body: SeatHoldBody) -> dict:
       conn.execute(
           """
           INSERT INTO seat_holds (
-            movie_id, theatre_id, date_label, show_time, seat_id, holder_key, expires_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            movie_id, theatre_id, date_label, show_time, seat_id, holder_key, holder_name, room_code, expires_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           """,
           (
               body.movieId,
@@ -769,6 +843,8 @@ def hold_seats(body: SeatHoldBody) -> dict:
               body.showTime,
               seat_id,
               body.holderKey,
+              (body.holderName or 'Viewer')[:32],
+              body.roomCode.strip().upper() if body.roomCode else None,
               expires_at,
           ),
       )
@@ -855,13 +931,15 @@ def create_booking(
   conn = get_connection()
   try:
     conn.execute('BEGIN IMMEDIATE;')
+    snacks_payload = [s.model_dump() for s in body.snacks] if body.snacks else []
     conn.execute(
         """
         INSERT INTO bookings (
           id, user_key, movie_id, movie_title, poster,
           theatre_id, theatre_name, location, date_label, show_time,
-          format, seats_json, total_amount, ticket_code, ticket_status, booked_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
+          format, seats_json, total_amount, ticket_code, ticket_status, booked_at,
+          snacks_json, snacks_total, promo_code, discount_amount
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?)
         """,
         (
             booking_id,
@@ -879,6 +957,10 @@ def create_booking(
             body.totalAmount,
             body.ticketCode,
             booked_at,
+            json.dumps(snacks_payload),
+            body.snacksTotal,
+            body.promoCode.strip().upper() if body.promoCode else None,
+            body.discountAmount,
         ),
     )
 
@@ -1114,3 +1196,298 @@ async def ai_concierge_proxy(body: AiConciergeBody) -> dict:
   raise HTTPException(
       status_code=502, detail='All Gemini models temporarily unavailable.'
   )
+
+
+# ---------- Group Book-Together Rooms, Promos, Verified Reviews & AI Match ----------
+
+
+@app.post('/api/rooms')
+def create_group_room(body: RoomCreateBody) -> dict:
+  code = f'CG{secrets.randbelow(90) + 10}{secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ")}'
+  now = int(time.time())
+  conn = get_connection()
+  try:
+    conn.execute(
+        """
+        INSERT INTO group_rooms (
+          code, movie_id, theatre_id, date_label, show_time, host_name, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            code,
+            body.movieId,
+            body.theatreId,
+            body.dateLabel,
+            body.showTime,
+            body.hostName.strip()[:32] or 'Host',
+            now,
+        ),
+    )
+    conn.commit()
+    return {
+        'code': code,
+        'movieId': body.movieId,
+        'theatreId': body.theatreId,
+        'dateLabel': body.dateLabel,
+        'showTime': body.showTime,
+        'hostName': body.hostName.strip()[:32] or 'Host',
+    }
+  finally:
+    conn.close()
+
+
+@app.get('/api/rooms/{code}')
+def get_group_room(code: str) -> dict:
+  clean = code.strip().upper().lstrip('#')
+  conn = get_connection()
+  try:
+    row = conn.execute(
+        'SELECT * FROM group_rooms WHERE code = ?', (clean,)
+    ).fetchone()
+    if not row:
+      raise HTTPException(status_code=404, detail='Book-Together room not found.')
+    return {
+        'code': row['code'],
+        'movieId': row['movie_id'],
+        'theatreId': row['theatre_id'],
+        'dateLabel': row['date_label'],
+        'showTime': row['show_time'],
+        'hostName': row['host_name'],
+    }
+  finally:
+    conn.close()
+
+
+@app.post('/api/promos/validate')
+def validate_promo_code(body: PromoValidateBody) -> dict:
+  code = body.code.strip().upper()
+  subtotal = float(body.subtotal)
+  fmt = body.bookingFormat.upper()
+
+  if code == 'CINE20':
+    discount = round(min(150.0, subtotal * 0.2))
+    return {
+        'valid': True,
+        'code': code,
+        'discountAmount': discount,
+        'message': f'CINE20 applied: 20% instant savings (-₹{int(discount)})',
+    }
+  if code == 'STUDENT100':
+    if subtotal < 350:
+      return {
+          'valid': False,
+          'code': code,
+          'discountAmount': 0.0,
+          'message': 'STUDENT100 requires a minimum order of ₹350.',
+      }
+    return {
+        'valid': True,
+        'code': code,
+        'discountAmount': 100.0,
+        'message': 'STUDENT100 applied: Flat ₹100 campus concession (-₹100)',
+    }
+  if code == 'IMAX15':
+    if 'IMAX' not in fmt and 'ATMOS' not in fmt:
+      return {
+          'valid': False,
+          'code': code,
+          'discountAmount': 0.0,
+          'message': 'IMAX15 is valid on IMAX 2D and Dolby Atmos shows.',
+      }
+    discount = round(min(180.0, subtotal * 0.15))
+    return {
+        'valid': True,
+        'code': code,
+        'discountAmount': discount,
+        'message': f'IMAX15 applied: 15% premium screen perk (-₹{int(discount)})',
+    }
+
+  return {
+      'valid': False,
+      'code': code,
+      'discountAmount': 0.0,
+      'message': 'Unknown promo code. Try CINE20, STUDENT100, or IMAX15.',
+  }
+
+
+@app.get('/api/movies/{movie_id}/reviews')
+def list_movie_reviews(movie_id: str) -> dict:
+  conn = get_connection()
+  try:
+    movie_row = conn.execute(
+        'SELECT genres_json, formats_json, title FROM movies WHERE id = ?',
+        (movie_id,),
+    ).fetchone()
+    rows = conn.execute(
+        """
+        SELECT * FROM reviews
+        WHERE movie_id = ?
+        ORDER BY created_at DESC
+        """,
+        (movie_id,),
+    ).fetchall()
+    reviews = [
+        {
+            'id': r['id'],
+            'movieId': r['movie_id'],
+            'authorName': r['author_name'],
+            'rating': r['rating'],
+            'comment': r['comment'],
+            'createdAt': r['created_at'],
+            'verifiedBuyer': True,
+        }
+        for r in rows
+    ]
+    avg = (
+        round(sum(r['rating'] for r in reviews) / len(reviews), 1)
+        if reviews
+        else None
+    )
+    genres = json.loads(movie_row['genres_json']) if movie_row else ['Cinema']
+    formats = (
+        json.loads(movie_row['formats_json']) if movie_row else ['IMAX 2D']
+    )
+    pulse = [
+        f'Standout {" & ".join(genres[:2])} pacing praised by early viewers.',
+        f'Recommended audio-visual format: {formats[0] if formats else "IMAX 2D"}.',
+        (
+            f'Verified buyer score {avg}/5 across {len(reviews)} checked-in'
+            ' patrons.'
+            if avg is not None
+            else 'Spoiler-free crowd consensus: crisp acoustic staging and finale.'
+        ),
+    ]
+    return {
+        'reviews': reviews,
+        'averageRating': avg,
+        'reviewCount': len(reviews),
+        'aiPulse': pulse,
+    }
+  finally:
+    conn.close()
+
+
+@app.post('/api/movies/{movie_id}/reviews', status_code=201)
+def create_verified_review(
+    movie_id: str,
+    body: ReviewCreateBody,
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+  conn = get_connection()
+  try:
+    has_booking = conn.execute(
+        """
+        SELECT 1 FROM bookings
+        WHERE user_key = ? AND movie_id = ?
+        LIMIT 1
+        """,
+        (current_user['userKey'], movie_id),
+    ).fetchone()
+    if not has_booking:
+      raise HTTPException(
+          status_code=403,
+          detail=(
+              'Verified Buyers Only — book a ticket for this film first to'
+              ' unlock review submission.'
+          ),
+      )
+
+    review_id = str(uuid.uuid4())
+    now = int(time.time())
+    conn.execute(
+        """
+        INSERT INTO reviews (
+          id, movie_id, user_key, author_name, rating, comment, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(movie_id, user_key) DO UPDATE SET
+          rating = excluded.rating,
+          comment = excluded.comment,
+          created_at = excluded.created_at
+        """,
+        (
+            review_id,
+            movie_id,
+            current_user['userKey'],
+            current_user['displayName'],
+            body.rating,
+            body.comment.strip(),
+            now,
+        ),
+    )
+    conn.commit()
+    return {
+        'review': {
+            'id': review_id,
+            'movieId': movie_id,
+            'authorName': current_user['displayName'],
+            'rating': body.rating,
+            'comment': body.comment.strip(),
+            'createdAt': now,
+            'verifiedBuyer': True,
+        }
+    }
+  finally:
+    conn.close()
+
+
+@app.get('/api/recommendations')
+def get_personalized_recommendations(
+    current_user: Optional[dict] = Depends(get_optional_current_user),
+) -> dict:
+  conn = get_connection()
+  try:
+    movies = conn.execute('SELECT * FROM movies').fetchall()
+    preferred_genres: set = set()
+    booked_movie_ids: set = set()
+    preferred_format = 'IMAX 2D'
+
+    if current_user:
+      preferred_format = current_user.get('preferredFormat') or 'IMAX 2D'
+      b_rows = conn.execute(
+          'SELECT movie_id FROM bookings WHERE user_key = ?',
+          (current_user['userKey'],),
+      ).fetchall()
+      w_rows = conn.execute(
+          'SELECT movie_id FROM watchlist WHERE user_key = ?',
+          (current_user['userKey'],),
+      ).fetchall()
+      history_ids = {r['movie_id'] for r in b_rows} | {
+          r['movie_id'] for r in w_rows
+      }
+      booked_movie_ids = {r['movie_id'] for r in b_rows}
+      for m in movies:
+        if m['id'] in history_ids:
+          for g in json.loads(m['genres_json']):
+            preferred_genres.add(g.lower())
+
+    matches = {}
+    for m in movies:
+      genres = json.loads(m['genres_json'])
+      formats = json.loads(m['formats_json'])
+      score = 76 + int(round(float(m['rating']) * 1.4))
+      reasons = []
+
+      overlap = [g for g in genres if g.lower() in preferred_genres]
+      if overlap:
+        score += 7
+        reasons.append(f'Matches your {overlap[0]} taste')
+      elif m['id'] in booked_movie_ids:
+        score += 6
+        reasons.append('Re-watch favorite')
+
+      if preferred_format in formats:
+        score += 4
+        reasons.append(f'Available in {preferred_format}')
+
+      if not reasons:
+        reasons.append(
+            f'Top {genres[0] if genres else "Cinema"} pick · {float(m["rating"]):.1f}★'
+        )
+
+      matches[m['id']] = {
+          'score': min(98, max(82, score)),
+          'reason': ' · '.join(reasons),
+      }
+    return {'matches': matches}
+  finally:
+    conn.close()

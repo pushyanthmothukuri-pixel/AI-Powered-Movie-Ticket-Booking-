@@ -28,6 +28,10 @@
   font-family: 'Bebas Neue', 'Inter', sans-serif;
 }
 
+.font-cinema {
+  font-family: 'Cinzel', 'Bebas Neue', Georgia, serif;
+}
+
 /* Subtle cinema film grain overlay */
 .cine-grain {
   background-image: radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 0);
@@ -85,5 +89,40 @@
     #00e5ff 360deg
   );
   animation: cine-halo-rotate 4.8s linear infinite;
+  transform: translateZ(0);
+  will-change: background;
+}
+
+@keyframes cine-marquee-left {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes cine-marquee-right {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0%, 0, 0);
+  }
+}
+
+.cine-marquee-left {
+  animation: cine-marquee-left 64s linear infinite;
+  will-change: transform;
+}
+
+.cine-marquee-right {
+  animation: cine-marquee-right 76s linear infinite;
+  will-change: transform;
+}
+
+.cine-scrollbar,
+.no-scrollbar {
+  -webkit-overflow-scrolling: touch;
 }
 

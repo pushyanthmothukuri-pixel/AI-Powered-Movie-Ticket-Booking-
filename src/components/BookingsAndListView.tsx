@@ -4,7 +4,9 @@ import {
   BookmarkX,
   Calendar,
   MapPin,
+  Popcorn,
   QrCode,
+  ShieldCheck,
   Ticket,
   Trash2,
 } from 'lucide-react';
@@ -35,10 +37,16 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
             MY BOOKINGS
           </h2>
         </div>
-        <span className="text-[15px] text-white/55">
-          {bookings.length}{' '}
-          {bookings.length === 1 ? 'Active Pass' : 'Active Passes'}
-        </span>
+        <div className="flex flex-col items-end gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-medium text-emerald-300">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            Offline Pass Cached
+          </span>
+          <span className="text-[14px] text-white/55">
+            {bookings.length}{' '}
+            {bookings.length === 1 ? 'Active Pass' : 'Active Passes'}
+          </span>
+        </div>
       </div>
 
       {bookings.length === 0 ? (
@@ -113,6 +121,14 @@ export const MyBookingsView: React.FC<MyBookingsViewProps> = ({
                         {b.dateLabel} · {b.time}
                       </span>
                     </p>
+                    {b.snacks && b.snacks.length > 0 && (
+                      <p className="mt-1 flex items-center gap-1.5 text-[12px] text-[#e9c478]">
+                        <Popcorn className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          {b.snacks.map((s) => `${s.qty}× ${s.name}`).join(', ')}
+                        </span>
+                      </p>
+                    )}
                   </div>
 
                   {/* Mini scannable QR thumbnail right on the ticket card */}

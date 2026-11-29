@@ -217,9 +217,10 @@ export const TrailerPlayerModal: React.FC<TrailerPlayerModalProps> = ({
                   {beat === 'title' && (
                     <motion.div
                       key="beat-title"
-                      initial={{ opacity: 0, scale: 1.4, filter: 'blur(8px)' }}
-                      animate={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
+                      initial={{ opacity: 0, scale: 1.18 }}
+                      animate={{ opacity: 1, scale: 1 }}
                       exit={{ opacity: 0 }}
+                      transition={{ type: 'spring', stiffness: 320, damping: 28 }}
                     >
                       <h3 className="font-display text-5xl sm:text-6xl tracking-[0.14em] text-white drop-shadow-xl">
                         {movie.title}

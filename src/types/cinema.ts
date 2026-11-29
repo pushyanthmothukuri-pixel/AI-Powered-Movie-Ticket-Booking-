@@ -72,6 +72,28 @@ export interface Theatre {
   }[];
 }
 
+export interface SnackItem {
+  id: string;
+  name: string;
+  qty: number;
+  price: number;
+}
+
+export interface MovieMatchInfo {
+  score: number;
+  reason: string;
+}
+
+export interface MovieReview {
+  id: string;
+  movieId: string;
+  authorName: string;
+  rating: number;
+  comment: string;
+  createdAt: number;
+  verifiedBuyer: boolean;
+}
+
 export interface BookingRecord {
   id: string;
   movieId: string;
@@ -88,4 +110,8 @@ export interface BookingRecord {
   ticketCode: string;
   ticketStatus?: 'confirmed' | 'admitted' | 'cancelled';
   admittedAt?: string | null;
+  snacks?: SnackItem[];
+  snacksTotal?: number;
+  promoCode?: string | null;
+  discountAmount?: number;
 }

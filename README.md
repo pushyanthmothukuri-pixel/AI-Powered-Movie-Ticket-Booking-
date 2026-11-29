@@ -8,13 +8,13 @@
 
 ```mermaid
 flowchart LR
-    U["User Browser (React + Vite :5173)"] -->|"Mobile OTP / Email / Google JWT"| API["Python FastAPI Backend (:8000)"]
-    U -->|"Vite /api Proxy"| API
-    API -->|"Atomic Seat Locks & Users"| SQL[("SQLite (cinego.db)")]
-    U -.->|"Optional Cloud Sync"| SUP[("Supabase PostgreSQL")]
+    U["User Browser (React + PWA Service Worker :5173)"] -->|"Mobile OTP / Email / Google JWT"| API["Python FastAPI Backend (:8000)"]
+    U -->|"SSE Live Seat Stream & Book-Together Rooms"| API
+    API -->|"BEGIN IMMEDIATE Locks + WAL"| SQL[("SQLite (cinego.db)")]
+    U -.->|"Optional Cloud Mirror"| SUP[("Supabase PostgreSQL")]
     API -->|"Multi-Turn Server Proxy"| GEM["Google Gemini AI API"]
-    U -->|"UPI Payment QR (upi://pay)"| PAY["GPay / PhonePe / Paytm"]
-    U -->|"Gate QR Verification"| API
+    U -->|"Split-Fare UPI QR (upi://pay)"| PAY["GPay / PhonePe / Paytm"]
+    CAM["Admin Webcam QR Scanner (jsQR)"] -->|"Gate Verification"| API
 ```
 
 ---
@@ -25,14 +25,16 @@ flowchart LR
 erDiagram
     USERS ||--o{ BOOKINGS : places
     USERS ||--o{ WATCHLIST : saves
+    USERS ||--o{ REVIEWS : writes
     BOOKINGS ||--o{ BOOKED_SEATS : locks
     MOVIES ||--o{ BOOKINGS : screened_in
+    MOVIES ||--o{ REVIEWS : rated_in
+    GROUP_ROOMS ||--o{ SEAT_HOLDS : syncs
 
     USERS {
       int id PK
       text user_key UK
       text auth_provider
-      text phone
       text email
       text password_hash
       text display_name
@@ -53,18 +55,42 @@ erDiagram
       text theatre_id
       text show_time
       real total_amount
+      real snacks_total
+      text promo_code
+      real discount_amount
       text ticket_code UK
       text ticket_status
-      text admitted_at
     }
     BOOKED_SEATS {
       int id PK
       text booking_id FK
       text movie_id
       text theatre_id
-      text date_label
       text show_time
       text seat_id
+    }
+    SEAT_HOLDS {
+      int id PK
+      text movie_id
+      text seat_id
+      text holder_key
+      text holder_name
+      text room_code
+      int expires_at
+    }
+    GROUP_ROOMS {
+      text code PK
+      text movie_id
+      text theatre_id
+      text show_time
+      text host_name
+    }
+    REVIEWS {
+      text id PK
+      text movie_id
+      text user_key FK
+      int rating
+      text comment
     }
     WATCHLIST {
       int id PK
@@ -72,6 +98,24 @@ erDiagram
       text movie_id
     }
 ```
+
+---
+
+## REST & SSE API Summary
+
+| Method & Route | Purpose |
+| :--- | :--- |
+| `POST /api/auth/otp/request`, `/verify` | Mobile OTP login with TTL |
+| `POST /api/auth/email/register`, `/login` | PBKDF2-HMAC-SHA256 salted password auth |
+| `POST /api/auth/google` | Google instant sign-in & JWT issuance |
+| `GET /api/recommendations` | Personalized `% Match` scores from user history & format |
+| `GET /api/movies/{id}/reviews`, `POST` | Spoiler-free AI Pulse + Verified Buyer reviews |
+| `POST /api/seats/hold`, `GET /api/seats/stream` | 5-min temporary holds pushed live over Server-Sent Events |
+| `POST /api/rooms`, `GET /api/rooms/{code}` | Multi-device Book-Together shared screening rooms |
+| `POST /api/promos/validate` | Coupon engine (`CINE20`, `STUDENT100`, `IMAX15`) |
+| `POST /api/bookings` | Atomic booking lock + F&B snacks + promo persistence |
+| `POST /api/bookings/verify` | Gate QR verification & duplicate admission prevention |
+| `GET /api/admin/analytics` | Ticket vs F&B revenue, row occupancy heatmap & AI pricing tips |
 
 ---
 
@@ -90,19 +134,19 @@ erDiagram
 - **Interactive Vertical-Slice Poster Gallery (`VerticalPosterGallery`):** Staggered vertical poster strips with smooth accordion hover expansion and theme-matched curtain shimmer loading.
 - **Spotlight Left Sidebar (`SidebarNav`):** Matches the poster gallery's neighbor-dimming hover physics and glides a theme-colored active indicator across `HOME`, `MOVIES`, `NOW SHOWING`, `COMING SOON`, `CATEGORIES`, `MY BOOKINGS`, and `MY LIST`.
 
-### 3. Live Location & Multi-Turn Gemini AI Concierge
-- **Location Detection (`HomeConciergeBar`):** Browser GPS + OpenStreetMap Nominatim reverse geocoding (plus city presets) adapts nearby theatre neighborhoods dynamically.
-- **Multi-Turn Gemini AI (`geminiAi.ts`, `/api/ai/concierge`):** Remembers follow-up context, recommends the **Best Screen** (`IMAX 2D`, `Dolby Atmos`, `4DX`, `Laser 2D`), lists today's **Show Timings**, and identifies **Best Vacant Seats** for both catalog and external films.
+### 3. Live Location, Personalized Match & Voice Gemini AI Concierge
+- **Location Detection (`HomeConciergeBar`):** Browser GPS + OpenStreetMap Nominatim reverse geocoding adapts nearby theatres dynamically.
+- **Hands-Free Voice & Multi-Turn Gemini AI (`geminiAi.ts`, `/api/ai/concierge`):** Supports microphone voice search (Web Speech API), follow-up history, **Best Screen**, **Show Timings**, and **AI Best Seat Pick**.
+- **AI Taste Profile & Verified Reviews (`MovieDetailModal`):** Shows personalized `% Match` scores (`/api/recommendations`), spoiler-free AI Audience Pulse bullets, and verified-buyer reviews unlocked strictly after booking.
 
-### 4. Tiered INR Seating, Atomic Seat Locks & UPI Payment QR
-- **Tiered Seat Map (`BookingSessionView`):** Amphitheater layout (`Row I` to `Row A`) with **Luxe Recliner**, **Executive**, and **Classic** pricing in **₹ (INR)**, Convenience Fee + 18% GST breakdown, and **AI Best Seat Pick**.
-- **Atomic Concurrency Lock:** `UNIQUE(movie_id, theatre_id, date_label, show_time, seat_id)` in SQLite & PostgreSQL prevents double-booking and surfaces `409 Conflict` alerts live.
-- **UPI Payment QR (`PaymentSectionModal`):** Generates a scannable `upi://pay?...&cu=INR` QR code that opens Google Pay, PhonePe, Paytm, or BHIM with exact amount and seat reference.
-- **Downloadable E-Ticket Pass (`TicketQrPass`):** Renders a scannable entry QR code and lets users download a high-res PNG ticket (`CINEGO-<CODE>.png`).
+### 4. Tiered INR Seating, 3D Seat View, Book-Together Rooms & Split-Fare UPI
+- **3D Seat View & Live SSE Holds (`BookingSessionView`, `SeatViewPreview`):** Live viewing-angle perspective & Dolby acoustic score simulator on hover, backed by 5-minute `seat_holds` synchronized via SSE (`/api/seats/stream`).
+- **Book-Together Rooms:** Shareable room codes (`POST /api/rooms`) sync friends picking adjacent seats live across devices.
+- **Snacks, Promos & Split-Fare UPI (`PaymentSectionModal`):** Pre-order in-seat F&B combos, apply promo codes (`CINE20`, `STUDENT100`, `IMAX15`), split the UPI QR (`am=`) across 2–4 friends, and cache passes cleanly via PWA (`manifest.json` + `sw.js`).
 
-### 5. Admin Studio & Gate QR Verifier (`AdminPortalView`)
-- **Live Box-Office Analytics:** Revenue, tickets sold, admitted passes, and per-movie breakdown via `/api/admin/analytics`.
-- **Gate QR Verifier:** Validates Pass IDs or scanned QR text (`/api/bookings/verify`), marks tickets `ADMITTED`, and blocks duplicate entry.
+### 5. Admin Studio, Hall Heatmap & Live Webcam Gate QR Scanner (`AdminPortalView`)
+- **Live Analytics & Pricing Advisor:** Tracks Tickets vs F&B revenue, verified reviews, `I → A` row occupancy heatmaps, and automated pricing suggestions.
+- **Live Webcam QR Verifier:** Scans phone QR passes in real time via `getUserMedia` + `jsQR`, marks tickets `ADMITTED`, and blocks duplicate entry.
 - **Database Movie Publisher:** Adds new films directly to the SQLite `movies` table.
 
 ---

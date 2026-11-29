@@ -258,6 +258,95 @@ class CineGoBackendTestSuite(unittest.TestCase):
     self.assertEqual(len(body['rowHeatmap']), 9)
     self.assertGreaterEqual(len(body['pricingTips']), 1)
 
+  def test_07_rooms_promos_verified_reviews_and_recommendations(self) -> None:
+    room_res = self._request(
+        'POST',
+        '/api/rooms',
+        json={
+            'movieId': 'orbit-zero',
+            'theatreId': 'cinego-imax-downtown',
+            'dateLabel': 'Today, Nov 29',
+            'showTime': '21:10',
+            'hostName': 'Aarav',
+        },
+    )
+    self.assertEqual(room_res.status_code, 200)
+    code = room_res.json()['code']
+    fetched_room = self._request('GET', f'/api/rooms/{code}')
+    self.assertEqual(fetched_room.status_code, 200)
+    self.assertEqual(fetched_room.json()['hostName'], 'Aarav')
+
+    promo = self._request(
+        'POST',
+        '/api/promos/validate',
+        json={'code': 'CINE20', 'subtotal': 500, 'bookingFormat': 'IMAX 2D'},
+    )
+    self.assertEqual(promo.status_code, 200)
+    self.assertTrue(promo.json()['valid'])
+    self.assertEqual(promo.json()['discountAmount'], 100.0)
+
+    # Buyer logged in -> already owns ticket for orbit-zero, does not own crimson-ledger
+    buyer = self._request(
+        'POST',
+        '/api/auth/google',
+        json={'email': 'buyer@gmail.com', 'displayName': 'Buyer'},
+    )
+    headers = {'Authorization': f'Bearer {buyer.json()["token"]}'}
+
+    blocked_review = self._request(
+        'POST',
+        '/api/movies/crimson-ledger/reviews',
+        json={'rating': 5, 'comment': 'Should fail without booking!'},
+        headers=headers,
+    )
+    self.assertEqual(blocked_review.status_code, 403)
+
+    ok_review = self._request(
+        'POST',
+        '/api/movies/orbit-zero/reviews',
+        json={'rating': 5, 'comment': 'Phenomenal IMAX audio and tension!'},
+        headers=headers,
+    )
+    self.assertEqual(ok_review.status_code, 201)
+
+    listed = self._request('GET', '/api/movies/orbit-zero/reviews')
+    self.assertEqual(listed.status_code, 200)
+    self.assertGreaterEqual(listed.json()['reviewCount'], 1)
+    self.assertEqual(len(listed.json()['aiPulse']), 3)
+
+    # Booking with F&B snacks reflects in snackRevenue analytics
+    snack_booking = {
+        'movieId': 'crimson-ledger',
+        'movieTitle': 'The Crimson Ledger',
+        'poster': '/posters/crime.jpg',
+        'theatreId': 'cinego-imax-downtown',
+        'theatreName': 'CINE GO Luxe IMAX',
+        'location': 'Indiranagar Luxe',
+        'dateLabel': 'Today, Nov 29',
+        'time': '21:10',
+        'format': 'Dolby Atmos',
+        'seats': ['F5'],
+        'totalAmount': 560,
+        'ticketCode': 'CG-SNACK1',
+        'snacks': [{'id': 'caramel-tub', 'name': 'Caramel Popcorn Tub', 'qty': 1, 'price': 180}],
+        'snacksTotal': 180,
+        'promoCode': 'CINE20',
+        'discountAmount': 100,
+    }
+    snack_res = self._request(
+        'POST', '/api/bookings', json=snack_booking, headers=headers
+    )
+    self.assertEqual(snack_res.status_code, 201)
+
+    recs = self._request('GET', '/api/recommendations', headers=headers)
+    self.assertEqual(recs.status_code, 200)
+    self.assertIn('orbit-zero', recs.json()['matches'])
+
+    stats = self._request('GET', '/api/admin/analytics')
+    self.assertEqual(stats.status_code, 200)
+    self.assertGreaterEqual(stats.json()['snackRevenue'], 180)
+    self.assertGreaterEqual(stats.json()['totalReviews'], 1)
+
 
 if __name__ == '__main__':
   unittest.main()

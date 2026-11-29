@@ -21,97 +21,82 @@ export const AmbientBackdrop: React.FC<AmbientBackdropProps> = ({
 }) => {
   return (
     <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#07070b]">
-      {/* Richer crossfading reactive cinema backdrop */}
-      <AnimatePresence mode="sync">
+      {/* Lightweight GPU crossfading reactive cinema backdrop */}
+      <AnimatePresence mode="popLayout">
         <motion.div
           key={imageSrc}
-          initial={{ opacity: 0, scale: 1.09 }}
-          animate={{ opacity: 0.48, scale: 1.03 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 0.44 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
-          className="absolute inset-0 bg-cover bg-center blur-xl saturate-125"
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="absolute inset-0 scale-105 bg-cover bg-center blur-md transform-gpu will-change-[opacity]"
           style={{ backgroundImage: `url(${imageSrc})` }}
         />
       </AnimatePresence>
 
-      {/* Primary volumetric theme spotlight orb */}
-      <motion.div
-        className="absolute inset-0"
-        animate={{
+      {/* Volumetric theme spotlight orb — CSS opacity/gradient without per-frame JS ticks */}
+      <div
+        className="absolute inset-0 transition-opacity duration-500 transform-gpu"
+        style={{
           background: `radial-gradient(ellipse 68% 58% at 55% 44%, ${themeAmbientRgba}, transparent 72%)`,
         }}
-        transition={{ duration: 0.85, ease: 'easeOut' }}
       />
 
-      {/* Secondary drifting atmospheric rim orb */}
-      <motion.div
-        className="absolute inset-0"
-        animate={{
+      {/* Secondary atmospheric rim orb */}
+      <div
+        className="absolute inset-0 opacity-85 transition-opacity duration-500 transform-gpu"
+        style={{
           background: `radial-gradient(ellipse 52% 48% at 24% 72%, ${themeSecondaryRgba}, transparent 70%)`,
-          opacity: [0.75, 1, 0.75],
-        }}
-        transition={{
-          background: { duration: 0.85 },
-          opacity: { duration: 8, repeat: Infinity, ease: 'easeInOut' },
         }}
       />
 
       {/* Reactive hover poster tint */}
-      <motion.div
-        className="absolute inset-0"
-        animate={{
+      <div
+        className="absolute inset-0 transition-opacity duration-300 transform-gpu"
+        style={{
           background: `radial-gradient(circle at 60% 50%, ${ambientTint}, transparent 65%)`,
         }}
-        transition={{ duration: 0.65 }}
       />
 
       {/* Angled cinema projector beam across top-center */}
       <div
-        className="absolute -top-24 left-1/2 h-[420px] w-[72vw] -translate-x-1/2 rotate-12 opacity-40 blur-3xl"
+        className="absolute -top-24 left-1/2 h-[380px] w-[68vw] -translate-x-1/2 rotate-12 opacity-35 blur-2xl transform-gpu"
         style={{
           background: `linear-gradient(180deg, ${themeAmbientRgba} 0%, transparent 78%)`,
         }}
       />
 
-      {/* Slow-Drifting Cinematic "CINE GO" Watermark in Background */}
+      {/* Slow-Drifting Cinematic "CINE GO" Watermark in Background (100% GPU compositor CSS) */}
       {showWatermark && (
         <div
           aria-hidden="true"
           className="absolute inset-0 flex flex-col justify-between overflow-hidden py-[14vh] select-none"
         >
           {/* Upper slow marquee drifting left */}
-          <motion.div
-            animate={{ x: ['0%', '-50%'] }}
-            transition={{ duration: 64, repeat: Infinity, ease: 'linear' }}
-            className="flex w-max items-center whitespace-nowrap opacity-[0.042]"
-          >
+          <div className="cine-marquee-left flex w-max items-center whitespace-nowrap opacity-[0.042]">
             {[0, 1, 2, 3].map((idx) => (
               <span
                 key={`wm-top-${idx}`}
-                className="font-display text-[15vw] lg:text-[185px] leading-none tracking-[0.22em] text-white pr-16"
+                className="font-cinema font-bold text-[13vw] lg:text-[168px] leading-none tracking-[0.24em] text-white pr-16"
               >
                 CINE GO <span className="text-[#e50914]">·</span> AI CINEMA{' '}
                 <span className="text-white/40">·</span>{' '}
               </span>
             ))}
-          </motion.div>
+          </div>
 
           {/* Lower slow marquee drifting right */}
-          <motion.div
-            animate={{ x: ['-50%', '0%'] }}
-            transition={{ duration: 76, repeat: Infinity, ease: 'linear' }}
-            className="flex w-max items-center whitespace-nowrap opacity-[0.036]"
-          >
+          <div className="cine-marquee-right flex w-max items-center whitespace-nowrap opacity-[0.036]">
             {[0, 1, 2, 3].map((idx) => (
               <span
                 key={`wm-bot-${idx}`}
-                className="font-display text-[13vw] lg:text-[155px] leading-none tracking-[0.24em] text-white pr-16"
+                className="font-cinema font-bold text-[11.5vw] lg:text-[142px] leading-none tracking-[0.26em] text-white pr-16"
               >
                 CINE GO <span className="text-[#d4a853]">·</span> DOLBY ATMOS{' '}
                 <span className="text-white/40">·</span>{' '}
               </span>
             ))}
-          </motion.div>
+          </div>
         </div>
       )}
 

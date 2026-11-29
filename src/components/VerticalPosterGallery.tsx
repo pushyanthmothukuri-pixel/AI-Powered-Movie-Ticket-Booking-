@@ -15,6 +15,8 @@ export interface GallerySliceItem {
   status?: 'now-showing' | 'coming-soon';
   language?: string;
   duration?: string;
+  matchScore?: number;
+  matchReason?: string;
   categoryRef?: CategoryItem;
   movieRef?: Movie;
 }
@@ -58,23 +60,29 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 14, scale: 0.985, filter: 'blur(6px)' }}
-      animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
-      exit={{ opacity: 0, y: -12, scale: 1.015, filter: 'blur(6px)' }}
-      transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
-      className="relative z-10 flex h-full w-full flex-col justify-center px-4 pt-[94px] pb-[78px] md:pb-8 md:pl-[108px] md:pr-8 lg:pl-[264px] lg:pr-[60px] xl:pr-[210px]"
+      initial={{ opacity: 0, y: 12, scale: 0.99 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -8, scale: 0.995 }}
+      transition={{
+        type: 'spring',
+        stiffness: 340,
+        damping: 32,
+        mass: 0.7,
+        opacity: { duration: 0.24 },
+      }}
+      className="relative z-10 flex h-full w-full flex-col justify-center px-4 pt-[82px] sm:pt-[94px] lg:pt-[100px] pb-[74px] md:pb-6 md:pl-[108px] md:pr-8 lg:pl-[264px] lg:pr-[60px] xl:pr-[210px] transform-gpu"
     >
       {/* Theme-colored top loading light sweep */}
       <motion.div
         aria-hidden="true"
-        initial={{ scaleX: 0, opacity: 0.95 }}
+        initial={{ scaleX: 0, opacity: 0.9 }}
         animate={{ scaleX: 1, opacity: 0 }}
-        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         style={{
           transformOrigin: 'left center',
           background: `linear-gradient(90deg, ${themePrimary}, ${themeSecondary}, transparent)`,
         }}
-        className="pointer-events-none fixed top-0 left-0 right-0 z-40 h-[2px]"
+        className="pointer-events-none fixed top-0 left-0 right-0 z-40 h-[2px] transform-gpu"
       />
 
       {headerSlot}
@@ -147,57 +155,55 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
               onMouseEnter={() => handleMouseEnter(item)}
               onFocus={() => handleMouseEnter(item)}
               onBlur={handleMouseLeave}
-              initial={{ opacity: 0, y: item.staggerY + 34, filter: 'blur(8px)' }}
+              initial={{ opacity: 0, y: item.staggerY + 24 }}
               animate={{
                 opacity: isNeighborDimmed ? 0.56 : 1,
                 y: isHovered ? Math.round(item.staggerY * 0.35) : item.staggerY,
-                flexGrow: isHovered ? 2.55 : hasAnyHover ? 0.84 : 1,
                 scale: neighborScale,
-                filter: 'blur(0px)',
               }}
+              whileTap={{ scale: 0.98 }}
               transition={{
-                duration: 0.52,
-                delay: hoveredId === null ? index * 0.035 : 0,
-                ease: [0.22, 1, 0.36, 1],
-                opacity: { duration: 0.35 },
+                type: 'spring',
+                stiffness: 360,
+                damping: 30,
+                mass: 0.65,
+                delay: hoveredId === null ? index * 0.025 : 0,
+                opacity: { duration: 0.22 },
               }}
               style={{
                 height: `${baseHeightPct}%`,
                 flexBasis: 0,
+                flexGrow: isHovered ? 2.45 : hasAnyHover ? 0.85 : 1,
               }}
-              className={`group relative min-w-[54px] overflow-hidden rounded-[4px] bg-[#14141a] text-left cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/60 ${
+              className={`group relative min-w-[54px] overflow-hidden rounded-[6px] bg-[#14141a] text-left cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-white/60 transition-[flex-grow,box-shadow] duration-[380ms] ease-[cubic-bezier(0.22,1,0.36,1)] transform-gpu will-change-[transform,opacity,flex-grow] ${
                 isHovered
-                  ? 'z-20 shadow-[0_28px_70px_rgba(0,0,0,0.85)] ring-1 ring-white/25'
-                  : 'z-10 shadow-[0_14px_35px_rgba(0,0,0,0.55)]'
+                  ? 'z-20 shadow-[0_24px_60px_rgba(0,0,0,0.82)] ring-1 ring-white/25'
+                  : 'z-10 shadow-[0_12px_30px_rgba(0,0,0,0.5)]'
               }`}
               aria-label={`${item.title}${item.subtitle ? ` — ${item.subtitle}` : ''}`}
             >
-              {/* Theme-matched curtain shimmer loading wash on mount */}
-              <motion.div
-                aria-hidden="true"
-                initial={{ y: '-100%', opacity: 0.85 }}
-                animate={{ y: '120%', opacity: 0 }}
-                transition={{
-                  duration: 0.78,
-                  delay: 0.08 + index * 0.05,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
-                style={{
-                  background: `linear-gradient(180deg, transparent 0%, ${themePrimary}55 50%, ${themeSecondary}40 80%, transparent 100%)`,
-                }}
-                className="pointer-events-none absolute inset-0 z-20"
-              />
-              {/* Poster Artwork */}
+              {/* Poster Artwork — pure GPU transform zoom (no filter repaint) */}
               <img
                 src={item.poster}
                 alt={item.title}
                 loading="eager"
-                className={`h-full w-full object-cover object-center transition-all duration-700 ease-out ${
+                className={`h-full w-full object-cover object-center transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] transform-gpu ${
                   isHovered
-                    ? 'scale-[1.06] brightness-105 contrast-[1.03]'
+                    ? 'scale-[1.06]'
                     : isNeighborDimmed
-                    ? 'scale-100 brightness-[0.72] saturate-[0.82]'
-                    : 'scale-[1.02] brightness-[0.88]'
+                    ? 'scale-100'
+                    : 'scale-[1.02]'
+                }`}
+              />
+
+              {/* Lightweight opacity dim overlay for unfocused slices */}
+              <div
+                className={`pointer-events-none absolute inset-0 bg-[#07070b] transition-opacity duration-300 ${
+                  isHovered
+                    ? 'opacity-0'
+                    : isNeighborDimmed
+                    ? 'opacity-35'
+                    : 'opacity-15'
                 }`}
               />
 
@@ -212,8 +218,8 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
 
               {/* Subtle center radial scrim behind label (matches reference readability) */}
               <div
-                className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
-                  isHovered ? 'opacity-65' : 'opacity-85'
+                className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${
+                  isHovered ? 'opacity-60' : 'opacity-85'
                 }`}
                 style={{
                   background:
@@ -221,32 +227,38 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
                 }}
               />
 
-              {/* Status badge for individual movies */}
+              {/* Status & AI Match badges for individual movies */}
               {item.kind === 'movie' && item.status && (
                 <div
-                  className={`absolute top-3 left-3 transition-opacity duration-300 ${
+                  className={`absolute top-3 left-3 right-3 flex items-center justify-between gap-1.5 transition-opacity duration-250 ${
                     isHovered ? 'opacity-100' : 'opacity-0'
                   }`}
                 >
                   <span
-                    className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] backdrop-blur-md ${
+                    className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.16em] ${
                       item.status === 'now-showing'
-                        ? 'bg-[#e50914]/85 text-white'
-                        : 'bg-white/15 text-white/90'
+                        ? 'bg-[#e50914]/90 text-white'
+                        : 'bg-black/75 text-white/90'
                     }`}
                   >
                     {item.status === 'now-showing' ? 'Now Showing' : 'Coming Soon'}
                   </span>
+                  {item.matchScore && (
+                    <span
+                      title={item.matchReason}
+                      className="rounded-sm bg-black/80 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#e9c478] ring-1 ring-[#d4a853]/40"
+                    >
+                      {item.matchScore}% Match
+                    </span>
+                  )}
                 </div>
               )}
 
-              {/* Center Poster Title / Category Label — mirroring the reference */}
+              {/* Center Poster Title / Category Label — GPU scale, zero text reflow */}
               <div className="absolute inset-x-2 top-1/2 -translate-y-1/2 flex flex-col items-center text-center pointer-events-none">
                 <h3
-                  className={`font-semibold tracking-[0.04em] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] transition-all duration-300 leading-snug ${
-                    isHovered
-                      ? 'text-[20px] lg:text-[25px] scale-105'
-                      : 'text-[15px] lg:text-[18px]'
+                  className={`font-semibold tracking-[0.04em] text-[16px] lg:text-[18px] text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.95)] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] transform-gpu leading-snug ${
+                    isHovered ? 'scale-[1.22]' : 'scale-100'
                   }`}
                 >
                   {item.title}
@@ -254,14 +266,14 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
 
                 {/* Subtle secondary reveal on hover */}
                 <div
-                  className={`mt-2.5 flex flex-col items-center gap-1.5 overflow-hidden transition-all duration-300 ${
+                  className={`mt-2.5 flex flex-col items-center gap-1.5 overflow-hidden transition-[opacity,transform] duration-250 ease-out transform-gpu ${
                     isHovered
-                      ? 'max-h-32 opacity-100 translate-y-0'
-                      : 'max-h-0 opacity-0 translate-y-2'
+                      ? 'opacity-100 translate-y-0'
+                      : 'pointer-events-none opacity-0 translate-y-2'
                   }`}
                 >
                   {item.subtitle && (
-                    <span className="text-[12.5px] uppercase tracking-[0.15em] text-white/85">
+                    <span className="text-[12px] uppercase tracking-[0.15em] text-white/85">
                       {item.subtitle}
                     </span>
                   )}
@@ -277,7 +289,7 @@ export const VerticalPosterGallery: React.FC<VerticalPosterGalleryProps> = ({
                     </div>
                   )}
 
-                  <span className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/55 px-4 py-1.5 text-[12px] font-semibold uppercase tracking-[0.15em] text-white backdrop-blur-md">
+                  <span className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-black/75 px-4 py-1.5 text-[12px] font-semibold uppercase tracking-[0.15em] text-white">
                     {item.kind === 'category' ? (
                       <>
                         <Film className="h-3.5 w-3.5 text-[#e50914]" />

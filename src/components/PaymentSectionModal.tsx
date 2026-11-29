@@ -4,17 +4,37 @@ import QRCode from 'qrcode';
 import {
   ArrowLeft,
   CheckCircle2,
+  CupSoda,
   ExternalLink,
+  Minus,
+  Plus,
+  Popcorn,
   QrCode,
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Tag,
   Users,
   X,
 } from 'lucide-react';
-import { Movie } from '../types/cinema';
+import { validatePromoApi } from '../services/api';
+import { Movie, SnackItem } from '../types/cinema';
 
 type PaymentAppOption = 'universal' | 'gpay' | 'phonepe' | 'paytm';
+
+export interface CheckoutExtras {
+  snacks: SnackItem[];
+  snacksTotal: number;
+  promoCode: string | null;
+  discountAmount: number;
+  finalAmount: number;
+}
+
+const SNACK_CATALOG = [
+  { id: 'caramel-tub', name: 'Caramel Popcorn Tub', price: 180 },
+  { id: 'nachos-brew', name: 'Cold Brew & Nachos', price: 240 },
+  { id: 'couple-combo', name: 'IMAX Couple Combo', price: 390 },
+];
 
 interface PaymentSectionModalProps {
   isOpen: boolean;
@@ -27,7 +47,7 @@ interface PaymentSectionModalProps {
   seats: string[];
   totalAmount: number;
   onClose: () => void;
-  onPaymentSuccess: () => void;
+  onPaymentSuccess: (extras: CheckoutExtras) => void;
 }
 
 const PAYMENT_APPS: {
@@ -78,11 +98,39 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
   const [selectedApp, setSelectedApp] = useState<PaymentAppOption>('universal');
   const [splitFriends, setSplitFriends] = useState(1);
   const [activeFriendIdx, setActiveFriendIdx] = useState(1);
+  const [snackCounts, setSnackCounts] = useState<Record<string, number>>({});
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<{
+    code: string;
+    discount: number;
+    message: string;
+  } | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [processing, setProcessing] = useState(false);
 
+  const selectedSnacks: SnackItem[] = useMemo(
+    () =>
+      SNACK_CATALOG.filter((s) => (snackCounts[s.id] ?? 0) > 0).map((s) => ({
+        id: s.id,
+        name: s.name,
+        qty: snackCounts[s.id],
+        price: s.price,
+      })),
+    [snackCounts]
+  );
+
+  const snacksTotal = useMemo(
+    () => selectedSnacks.reduce((sum, s) => sum + s.price * s.qty, 0),
+    [selectedSnacks]
+  );
+
+  const preDiscountTotal = totalAmount + snacksTotal;
+  const discountAmount = appliedPromo?.discount ?? 0;
+  const finalAmount = Math.max(1, preDiscountTotal - discountAmount);
+
   const payablePerScan =
-    splitFriends > 1 ? Math.ceil(totalAmount / splitFriends) : totalAmount;
+    splitFriends > 1 ? Math.ceil(finalAmount / splitFriends) : finalAmount;
 
   const txnRef = useMemo(() => {
     const rand = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -152,11 +200,54 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [isOpen, processing, onClose]);
 
+  const handleApplyPromo = async (codeOverride?: string) => {
+    const raw = (codeOverride ?? promoInput).trim().toUpperCase();
+    if (!raw) return;
+    setPromoInput(raw);
+    setPromoError(null);
+    try {
+      const res = await validatePromoApi(raw, preDiscountTotal, format);
+      if (res.valid) {
+        setAppliedPromo({
+          code: res.code,
+          discount: res.discountAmount,
+          message: res.message,
+        });
+      } else {
+        setAppliedPromo(null);
+        setPromoError(res.message);
+      }
+    } catch {
+      if (raw === 'CINE20') {
+        const discount = Math.round(Math.min(150, preDiscountTotal * 0.2));
+        setAppliedPromo({
+          code: raw,
+          discount,
+          message: `CINE20 applied (-₹${discount})`,
+        });
+      } else if (raw === 'STUDENT100' && preDiscountTotal >= 350) {
+        setAppliedPromo({
+          code: raw,
+          discount: 100,
+          message: 'STUDENT100 applied (-₹100)',
+        });
+      } else {
+        setPromoError('Try CINE20 or STUDENT100.');
+      }
+    }
+  };
+
   const handleConfirmPayment = () => {
     setProcessing(true);
     setTimeout(() => {
       setProcessing(false);
-      onPaymentSuccess();
+      onPaymentSuccess({
+        snacks: selectedSnacks,
+        snacksTotal,
+        promoCode: appliedPromo?.code ?? null,
+        discountAmount,
+        finalAmount,
+      });
     }, 650);
   };
 
@@ -180,7 +271,7 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-2xl overflow-hidden rounded-2xl border border-white/15 bg-[#0e0e14] shadow-[0_32px_90px_rgba(0,0,0,0.94)]"
+            className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto cine-scrollbar rounded-2xl border border-white/15 bg-[#0e0e14] shadow-[0_32px_90px_rgba(0,0,0,0.94)]"
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4 sm:px-7">
@@ -379,13 +470,137 @@ export const PaymentSectionModal: React.FC<PaymentSectionModalProps> = ({
                         {[...seats].sort().join(', ')}
                       </span>
                     </div>
+                    <div className="flex justify-between gap-2 text-xs text-white/60">
+                      <span>Ticket Subtotal</span>
+                      <span>₹{totalAmount}</span>
+                    </div>
+                    {snacksTotal > 0 && (
+                      <div className="flex justify-between gap-2 text-xs text-emerald-300/90">
+                        <span>In-Seat Combos ({selectedSnacks.reduce((a, b) => a + b.qty, 0)})</span>
+                        <span>+₹{snacksTotal}</span>
+                      </div>
+                    )}
+                    {discountAmount > 0 && (
+                      <div className="flex justify-between gap-2 text-xs text-[#d4a853]">
+                        <span>Promo ({appliedPromo?.code})</span>
+                        <span>-₹{discountAmount}</span>
+                      </div>
+                    )}
                     <div className="my-1 h-px bg-white/[0.08]" />
                     <div className="flex items-center justify-between pt-0.5">
                       <span className="text-white/65">Payable Total</span>
                       <span className="text-xl font-semibold text-[#d4a853]">
-                        ₹{totalAmount}
+                        ₹{finalAmount}
                       </span>
                     </div>
+                  </div>
+
+                  {/* Pre-Order In-Seat F&B Combos */}
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/80">
+                        <Popcorn className="h-3.5 w-3.5 text-[#d4a853]" />
+                        In-Seat Combos
+                      </span>
+                      <span className="flex items-center gap-1 text-[10px] text-white/45">
+                        <CupSoda className="h-3 w-3" />
+                        Delivered at interval
+                      </span>
+                    </div>
+                    <div className="mt-2 space-y-1.5">
+                      {SNACK_CATALOG.map((item) => {
+                        const qty = snackCounts[item.id] ?? 0;
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex items-center justify-between rounded-lg bg-black/30 px-2.5 py-1.5 text-xs"
+                          >
+                            <div className="min-w-0 pr-2">
+                              <p className="truncate text-white/85">{item.name}</p>
+                              <p className="text-[10.5px] text-white/45">
+                                ₹{item.price}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSnackCounts((prev) => ({
+                                    ...prev,
+                                    [item.id]: Math.max(0, (prev[item.id] ?? 0) - 1),
+                                  }))
+                                }
+                                className="flex h-6 w-6 items-center justify-center rounded border border-white/15 text-white/70 hover:text-white cursor-pointer"
+                                aria-label={`Remove ${item.name}`}
+                              >
+                                <Minus className="h-3 w-3" />
+                              </button>
+                              <span className="w-4 text-center font-medium text-white">
+                                {qty}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSnackCounts((prev) => ({
+                                    ...prev,
+                                    [item.id]: Math.min(8, (prev[item.id] ?? 0) + 1),
+                                  }))
+                                }
+                                className="flex h-6 w-6 items-center justify-center rounded border border-[#d4a853]/40 bg-[#d4a853]/15 text-[#e9c478] hover:bg-[#d4a853]/25 cursor-pointer"
+                                aria-label={`Add ${item.name}`}
+                              >
+                                <Plus className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Dynamic Coupon / Promo Engine */}
+                  <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+                    <div className="flex items-center gap-2">
+                      <Tag className="h-3.5 w-3.5 text-[#e50914] shrink-0" />
+                      <input
+                        type="text"
+                        value={promoInput}
+                        onChange={(e) =>
+                          setPromoInput(e.target.value.toUpperCase())
+                        }
+                        placeholder="Promo (CINE20, STUDENT100)"
+                        className="w-full bg-transparent text-xs text-white placeholder:text-white/35 focus:outline-none uppercase"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleApplyPromo()}
+                        className="rounded bg-white/10 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-white hover:bg-[#e50914] transition-colors cursor-pointer shrink-0"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {['CINE20', 'STUDENT100', 'IMAX15'].map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => void handleApplyPromo(chip)}
+                          className="rounded-full border border-white/10 bg-black/35 px-2 py-0.5 text-[10px] text-white/65 hover:border-[#d4a853]/40 hover:text-[#e9c478] cursor-pointer"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                    {appliedPromo && (
+                      <p className="mt-1.5 text-[11px] text-emerald-300">
+                        {appliedPromo.message}
+                      </p>
+                    )}
+                    {promoError && (
+                      <p className="mt-1.5 text-[11px] text-[#ff7b82]">
+                        {promoError}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-start gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300/90">

@@ -64,7 +64,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               </span>
             </div>
             <div className="hidden lg:flex flex-col">
-              <span className="text-[14px] font-semibold tracking-[0.24em] text-white/95 group-hover:text-white transition-colors">
+              <span className="font-cinema text-[15px] font-bold tracking-[0.22em] text-white/95 group-hover:text-white transition-colors">
                 CINE GO
               </span>
               <span className="text-[11px] uppercase tracking-[0.18em] text-white/45">
@@ -146,22 +146,23 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 onFocus={() => setHoveredId(item.id)}
                 onBlur={() => setHoveredId(null)}
                 title={item.label}
-                initial={{ opacity: 0, x: -16 }}
+                initial={{ opacity: 0, x: -12 }}
                 animate={{
                   opacity: itemOpacity,
                   scale: itemScale,
                   x: itemShiftX,
                   y: itemShiftY,
-                  paddingTop: isHovered ? 13 : hasAnyHover ? 7 : 10,
-                  paddingBottom: isHovered ? 13 : hasAnyHover ? 7 : 10,
                 }}
+                whileTap={{ scale: 0.96 }}
                 transition={{
-                  duration: 0.48,
-                  ease: [0.22, 1, 0.36, 1],
-                  opacity: { duration: 0.35 },
+                  type: 'spring',
+                  stiffness: 380,
+                  damping: 30,
+                  mass: 0.65,
+                  opacity: { duration: 0.22 },
                 }}
                 style={{ transformOrigin: 'left center' }}
-                className={`group relative flex items-center justify-center lg:justify-start gap-3 px-2 lg:px-0 text-left cursor-pointer focus:outline-none ${
+                className={`group relative flex items-center justify-center lg:justify-start gap-3 py-2.5 px-2 lg:px-0 text-left cursor-pointer focus:outline-none transform-gpu ${
                   isHovered || isActive ? 'text-white' : 'text-white/80'
                 }`}
               >
@@ -172,7 +173,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                     opacity: isHovered ? 1 : 0,
                     scaleX: isHovered ? 1 : 0.75,
                   }}
-                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
                   className="pointer-events-none absolute -inset-x-2 inset-y-0.5 -z-10 rounded-[3px] bg-gradient-to-r from-[#e50914]/15 via-white/[0.04] to-transparent"
                 />
 
@@ -180,7 +181,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 {isActive && (
                   <motion.span
                     layoutId="sidebar-active-bg"
-                    transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.7 }}
                     style={{
                       background: `linear-gradient(90deg, ${themePrimary}26 0%, rgba(255,255,255,0.04) 65%, transparent 100%)`,
                     }}
@@ -192,7 +193,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 {isActive && (
                   <motion.span
                     layoutId="sidebar-active-indicator"
-                    transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 30, mass: 0.7 }}
                     style={{
                       backgroundColor: themePrimary,
                       boxShadow: `0 0 14px ${themePrimary}`,
@@ -205,16 +206,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   style={
                     isHovered || isActive ? { color: themePrimary } : undefined
                   }
-                  className={`h-4 w-4 shrink-0 stroke-[1.6] transition-transform duration-300 ${
+                  className={`h-4 w-4 shrink-0 stroke-[1.6] transition-transform duration-200 transform-gpu ${
                     isHovered ? 'scale-110' : 'text-current'
                   }`}
                 />
 
-                <span
-                  className={`hidden lg:inline whitespace-nowrap text-[13px] font-semibold transition-all duration-300 ${
-                    isHovered ? 'tracking-[0.18em]' : 'tracking-[0.15em]'
-                  }`}
-                >
+                <span className="hidden lg:inline whitespace-nowrap text-[13px] font-semibold tracking-[0.15em] transition-colors duration-200">
                   {item.label}
                 </span>
 

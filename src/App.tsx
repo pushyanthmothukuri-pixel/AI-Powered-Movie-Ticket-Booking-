@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { CATEGORIES, MOVIES } from './data/movies';
 import {
   BookingRecord,
   CategoryId,
   Movie,
+  MovieMatchInfo,
   NavSection,
 } from './types/cinema';
 import {
@@ -35,6 +36,7 @@ import {
 import {
   AuthUser,
   getMeApi,
+  getRecommendationsApi,
   getStoredToken,
   googleAuthApi,
   listMoviesApi,
@@ -119,24 +121,60 @@ export function App() {
     'the-gilded-crown',
   ]);
 
-  const [bookings, setBookings] = useState<BookingRecord[]>([
-    {
-      id: 'sample-pass-1',
-      movieId: 'orbit-zero',
-      movieTitle: 'Orbit Zero',
-      poster: '/posters/scifi.jpg',
-      theatreName: 'CINE GO Luxe IMAX',
-      location: 'Indiranagar Luxe',
-      dateLabel: 'Today, Nov 29',
-      time: '21:10',
-      format: 'IMAX 2D',
-      seats: ['G8', 'G9'],
-      totalAmount: 989,
-      bookedAt: '16:20',
-      ticketCode: 'CG-8492A',
-      ticketStatus: 'confirmed',
-    },
-  ]);
+  const [bookings, setBookings] = useState<BookingRecord[]>(() => {
+    try {
+      const cached = localStorage.getItem('cinego_offline_bookings');
+      if (cached) {
+        const parsed = JSON.parse(cached) as BookingRecord[];
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch {
+      // Ignore storage read failure
+    }
+    return [
+      {
+        id: 'sample-pass-1',
+        movieId: 'orbit-zero',
+        movieTitle: 'Orbit Zero',
+        poster: '/posters/scifi.jpg',
+        theatreName: 'CINE GO Luxe IMAX',
+        location: 'Indiranagar Luxe',
+        dateLabel: 'Today, Nov 29',
+        time: '21:10',
+        format: 'IMAX 2D',
+        seats: ['G8', 'G9'],
+        totalAmount: 989,
+        bookedAt: '16:20',
+        ticketCode: 'CG-8492A',
+        ticketStatus: 'confirmed',
+      },
+    ];
+  });
+  const [recommendations, setRecommendations] = useState<
+    Record<string, MovieMatchInfo>
+  >({});
+
+  // Persist passes locally so Digital QR Passes remain accessible in zero-signal basements
+  useEffect(() => {
+    try {
+      localStorage.setItem('cinego_offline_bookings', JSON.stringify(bookings));
+    } catch {
+      // Ignore storage write failure
+    }
+  }, [bookings]);
+
+  // Refresh AI Personalized Taste Profile % Match whenever bookings or watchlist change
+  useEffect(() => {
+    let active = true;
+    getRecommendationsApi().then((matches) => {
+      if (active && Object.keys(matches).length > 0) {
+        setRecommendations(matches);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, bookings.length, myListIds.length, catalogMovies.length]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -287,9 +325,11 @@ export function App() {
       status: m.status,
       language: m.language,
       duration: m.duration,
+      matchScore: recommendations[m.id]?.score,
+      matchReason: recommendations[m.id]?.reason,
       movieRef: m,
     }));
-  }, [activeSection, selectedCategoryId, catalogMovies]);
+  }, [activeSection, selectedCategoryId, catalogMovies, recommendations]);
 
   const activeCategoryObj = useMemo(
     () => CATEGORIES.find((c) => c.id === selectedCategoryId) ?? null,
@@ -382,7 +422,11 @@ export function App() {
   const stageKey = `${activeSection}-${selectedCategoryId ?? 'root'}`;
 
   return (
-    <AnimatePresence mode="wait">
+    <MotionConfig
+      reducedMotion="user"
+      transition={{ type: 'spring', stiffness: 360, damping: 32, mass: 0.7 }}
+    >
+      <AnimatePresence mode="wait">
       {showIntro ? (
         <CinematicIntroView
           key="cine-go-intro"
@@ -475,26 +519,17 @@ export function App() {
                 {activeSection === 'my-bookings' ? (
                   <motion.div
                     key="stage-my-bookings"
-                    initial={{
-                      opacity: 0,
-                      y: 16,
-                      scale: 0.985,
-                      filter: 'blur(6px)',
+                    initial={{ opacity: 0, y: 14, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -10, scale: 0.995 }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 340,
+                      damping: 32,
+                      mass: 0.7,
+                      opacity: { duration: 0.24 },
                     }}
-                    animate={{
-                      opacity: 1,
-                      y: 0,
-                      scale: 1,
-                      filter: 'blur(0px)',
-                    }}
-                    exit={{
-                      opacity: 0,
-                      y: -12,
-                      scale: 1.015,
-                      filter: 'blur(6px)',
-                    }}
-                    transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative h-full w-full"
+                    className="relative h-full w-full transform-gpu"
                   >
                     <MyBookingsView
                       bookings={bookings}
@@ -511,26 +546,17 @@ export function App() {
                 ) : activeSection === 'my-list' ? (
                   <motion.div
                     key="stage-my-list"
-                    initial={{
-                      opacity: 0,
-                      y: 16,
-                      scale: 0.985,
-                      filter: 'blur(6px)',
+                    initial={{ opacity: 0, y: 14, scale: 0.99 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -10, scale: 0.995 }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 340,
+                      damping: 32,
+                      mass: 0.7,
+                      opacity: { duration: 0.24 },
                     }}
-                    animate={{
-                      opacity: 1,
-                      y: 0,
-                      scale: 1,
-                      filter: 'blur(0px)',
-                    }}
-                    exit={{
-                      opacity: 0,
-                      y: -12,
-                      scale: 1.015,
-                      filter: 'blur(6px)',
-                    }}
-                    transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative h-full w-full"
+                    className="relative h-full w-full transform-gpu"
                   >
                     <MyListView
                       movies={myListMovies}
@@ -609,6 +635,16 @@ export function App() {
               isInMyList={
                 detailMovie ? myListIds.includes(detailMovie.id) : false
               }
+              matchInfo={
+                detailMovie ? recommendations[detailMovie.id] : undefined
+              }
+              canReview={
+                detailMovie
+                  ? isAuthenticated &&
+                    bookings.some((b) => b.movieId === detailMovie.id)
+                  : false
+              }
+              onNotify={showToast}
               onToggleMyList={handleToggleMyList}
               onClose={() => setDetailMovie(null)}
               onBookTickets={(movie) => {
@@ -683,6 +719,7 @@ export function App() {
         </motion.div>
       )}
     </AnimatePresence>
+    </MotionConfig>
   );
 }
 

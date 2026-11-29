@@ -245,8 +245,32 @@ def init_db(db_path: Path = DB_PATH) -> None:
         show_time TEXT NOT NULL,
         seat_id TEXT NOT NULL,
         holder_key TEXT NOT NULL,
+        holder_name TEXT NOT NULL DEFAULT 'Viewer',
+        room_code TEXT,
         expires_at INTEGER NOT NULL,
         UNIQUE (movie_id, theatre_id, date_label, show_time, seat_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS group_rooms (
+        code TEXT PRIMARY KEY,
+        movie_id TEXT NOT NULL,
+        theatre_id TEXT NOT NULL,
+        date_label TEXT NOT NULL,
+        show_time TEXT NOT NULL,
+        host_name TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS reviews (
+        id TEXT PRIMARY KEY,
+        movie_id TEXT NOT NULL,
+        user_key TEXT NOT NULL,
+        author_name TEXT NOT NULL,
+        rating INTEGER NOT NULL,
+        comment TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        FOREIGN KEY (user_key) REFERENCES users(user_key) ON DELETE CASCADE,
+        UNIQUE (movie_id, user_key)
       );
 
       CREATE TABLE IF NOT EXISTS watchlist (
@@ -259,7 +283,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
       );
     """)
 
-    # Safe schema migrations if an older cinego.db exists without ticket_status/admitted_at
+    # Safe schema migrations if an older cinego.db exists without newer columns
     cols = {
         r['name'] for r in conn.execute('PRAGMA table_info(bookings);').fetchall()
     }
@@ -269,6 +293,31 @@ def init_db(db_path: Path = DB_PATH) -> None:
       )
     if 'admitted_at' not in cols:
       conn.execute('ALTER TABLE bookings ADD COLUMN admitted_at TEXT;')
+    if 'snacks_json' not in cols:
+      conn.execute(
+          "ALTER TABLE bookings ADD COLUMN snacks_json TEXT NOT NULL DEFAULT '[]';"
+      )
+    if 'snacks_total' not in cols:
+      conn.execute(
+          'ALTER TABLE bookings ADD COLUMN snacks_total REAL NOT NULL DEFAULT 0;'
+      )
+    if 'promo_code' not in cols:
+      conn.execute('ALTER TABLE bookings ADD COLUMN promo_code TEXT;')
+    if 'discount_amount' not in cols:
+      conn.execute(
+          'ALTER TABLE bookings ADD COLUMN discount_amount REAL NOT NULL DEFAULT 0;'
+      )
+
+    hold_cols = {
+        r['name']
+        for r in conn.execute('PRAGMA table_info(seat_holds);').fetchall()
+    }
+    if 'holder_name' not in hold_cols:
+      conn.execute(
+          "ALTER TABLE seat_holds ADD COLUMN holder_name TEXT NOT NULL DEFAULT 'Viewer';"
+      )
+    if 'room_code' not in hold_cols:
+      conn.execute('ALTER TABLE seat_holds ADD COLUMN room_code TEXT;')
 
     # Seed movies table once if empty
     movie_count = conn.execute('SELECT COUNT(*) FROM movies').fetchone()[0]

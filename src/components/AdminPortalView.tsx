@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import jsQR from 'jsqr';
 import {
   AlertTriangle,
   BarChart3,
+  Camera,
+  CameraOff,
   CheckCircle2,
   Film,
   Loader2,
@@ -43,12 +46,100 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
   );
   const [loadingStats, setLoadingStats] = useState(false);
 
-  // Gate Verifier
+  // Gate Verifier & Live Webcam QR Scanner
   const [scanInput, setScanInput] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [verifyResult, setVerifyResult] = useState<GateVerifyResponse | null>(
     null
   );
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const stopCamera = () => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  };
+
+  useEffect(() => {
+    if (!isOpen || tab !== 'verifier') {
+      stopCamera();
+    }
+  }, [isOpen, tab]);
+
+  const startCameraScanner = async () => {
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera access requires HTTPS or localhost.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+
+      const scanFrame = async () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || !streamRef.current) return;
+        if (video.readyState === video.HAVE_ENOUGH_DATA) {
+          canvas.width = video.videoWidth || 480;
+          canvas.height = video.videoHeight || 360;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const decoded = jsQR(imgData.data, canvas.width, canvas.height);
+            if (decoded?.data) {
+              setScanInput(decoded.data);
+              stopCamera();
+              setVerifying(true);
+              try {
+                const res = await verifyGateTicketApi(decoded.data, true);
+                setVerifyResult(res);
+              } catch {
+                setVerifyResult({
+                  valid: false,
+                  status: 'invalid',
+                  message: 'Could not reach FastAPI verification endpoint.',
+                  booking: null,
+                });
+              } finally {
+                setVerifying(false);
+              }
+              return;
+            }
+          }
+        }
+        rafRef.current = requestAnimationFrame(() => void scanFrame());
+      };
+
+      setTimeout(() => {
+        if (videoRef.current && streamRef.current) {
+          videoRef.current.srcObject = streamRef.current;
+          void videoRef.current.play();
+          rafRef.current = requestAnimationFrame(() => void scanFrame());
+        }
+      }, 60);
+    } catch {
+      setCameraError(
+        'Camera permission denied or no webcam detected on this device.'
+      );
+      stopCamera();
+    }
+  };
 
   // Add Movie
   const [title, setTitle] = useState('');
@@ -239,6 +330,11 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                           <p className="mt-1 text-2xl font-semibold text-[#d4a853]">
                             ₹{analytics.totalRevenue.toLocaleString('en-IN')}
                           </p>
+                          <p className="mt-1 text-[10.5px] text-white/50">
+                            Tickets ₹
+                            {(analytics.ticketRevenue ?? analytics.totalRevenue).toLocaleString('en-IN')}{' '}
+                            · F&amp;B ₹{(analytics.snackRevenue ?? 0).toLocaleString('en-IN')}
+                          </p>
                         </div>
                         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
                           <span className="text-[11px] uppercase tracking-[0.16em] text-white/45">
@@ -246,6 +342,9 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                           </span>
                           <p className="mt-1 text-2xl font-semibold text-white">
                             {analytics.totalSeatsSold}
+                          </p>
+                          <p className="mt-1 text-[10.5px] text-white/50">
+                            {analytics.totalReviews ?? 0} verified buyer reviews
                           </p>
                         </div>
                         <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
@@ -356,14 +455,57 @@ export const AdminPortalView: React.FC<AdminPortalViewProps> = ({
                   <div className="text-center">
                     <ShieldCheck className="mx-auto h-8 w-8 text-[#d4a853]" />
                     <h3 className="mt-2 text-lg font-medium text-white">
-                      Gate E-Ticket &amp; QR Verifier
+                      Gate E-Ticket &amp; Live Camera QR Verifier
                     </h3>
                     <p className="mt-1 text-xs text-white/55">
-                      Enter a Pass ID (e.g. <code>CG-8492A</code>) or paste the
-                      full scanned QR ticket text to admit the guest and block
-                      duplicate entry.
+                      Scan a phone E-Ticket QR live via webcam or enter a Pass ID
+                      (e.g. <code>CG-8492A</code>) to admit guests and block
+                      duplicate scans.
                     </p>
+                    <div className="mt-3 flex justify-center">
+                      {cameraOpen ? (
+                        <button
+                          type="button"
+                          onClick={stopCamera}
+                          className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-medium text-white hover:bg-white/15 cursor-pointer"
+                        >
+                          <CameraOff className="h-3.5 w-3.5 text-[#ff6b72]" />
+                          Stop Camera Scanner
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => void startCameraScanner()}
+                          className="inline-flex items-center gap-2 rounded-full border border-[#d4a853]/45 bg-[#d4a853]/15 px-4 py-1.5 text-xs font-semibold text-[#e9c478] hover:bg-[#d4a853]/25 cursor-pointer"
+                        >
+                          <Camera className="h-3.5 w-3.5" />
+                          Scan QR via Live Webcam
+                        </button>
+                      )}
+                    </div>
                   </div>
+
+                  {cameraError && (
+                    <p className="rounded-lg border border-[#e50914]/40 bg-[#e50914]/10 px-3 py-2 text-center text-xs text-[#ff8890]">
+                      {cameraError}
+                    </p>
+                  )}
+
+                  {cameraOpen && (
+                    <div className="relative mx-auto w-full max-w-sm overflow-hidden rounded-xl border border-[#d4a853]/40 bg-black">
+                      <video
+                        ref={videoRef}
+                        muted
+                        playsInline
+                        className="aspect-video w-full object-cover"
+                      />
+                      <canvas ref={canvasRef} className="hidden" />
+                      <div className="pointer-events-none absolute inset-4 rounded-lg border-2 border-dashed border-[#e50914]/70" />
+                      <span className="absolute bottom-2 inset-x-0 text-center text-[10px] uppercase tracking-widest text-white/80">
+                        Hold phone E-Ticket QR inside frame
+                      </span>
+                    </div>
+                  )}
 
                   <form onSubmit={handleVerifyTicket} className="space-y-3">
                     <textarea

@@ -3,13 +3,16 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   ChevronDown,
   Clock,
+  Copy,
   Play,
   Sparkles,
   Star,
   Ticket,
+  Users,
   X,
 } from 'lucide-react';
 import { BOOKING_DATES } from '../data/movies';
@@ -27,9 +30,15 @@ import {
   SeatState,
 } from '../utils/seating';
 import { fetchBookedSeatsFromDb } from '../services/database';
-import { ApiError, HeldSeatInfo, holdSeatsApi } from '../services/api';
+import {
+  ApiError,
+  createGroupRoomApi,
+  getGroupRoomApi,
+  HeldSeatInfo,
+  holdSeatsApi,
+} from '../services/api';
 import { QrCodeImage } from './TicketQrPass';
-import { PaymentSectionModal } from './PaymentSectionModal';
+import { CheckoutExtras, PaymentSectionModal } from './PaymentSectionModal';
 import { SeatViewPreview } from './SeatViewPreview';
 import { TrailerPlayerModal } from './TrailerPlayerModal';
 
@@ -161,6 +170,11 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
   const [holdExpiresAt, setHoldExpiresAt] = useState<number | null>(null);
   const [holdSecondsLeft, setHoldSecondsLeft] = useState<number>(0);
   const [previewSeatId, setPreviewSeatId] = useState<string | null>(null);
+  const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [roomHost, setRoomHost] = useState<string | null>(null);
+  const [joinRoomInput, setJoinRoomInput] = useState('');
+  const [roomError, setRoomError] = useState<string | null>(null);
+  const [copiedRoom, setCopiedRoom] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -293,7 +307,9 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
         activeDateLabel,
         selectedShowtime.time,
         validSelectedSeats,
-        clientHoldId
+        clientHoldId,
+        userName,
+        roomCode
       )
         .then((snapshot) => {
           if (!active) return;
@@ -406,7 +422,55 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
     setPaymentOpen(true);
   };
 
-  const handleConfirmPurchase = async () => {
+  const handleCreateRoom = async () => {
+    setRoomError(null);
+    try {
+      const created = await createGroupRoomApi(
+        movie.id,
+        selectedTheatre.id,
+        activeDateLabel,
+        selectedShowtime.time,
+        userName || 'Host'
+      );
+      setRoomCode(created.code);
+      setRoomHost(created.hostName);
+    } catch {
+      setRoomError('Start the Python backend to create live multi-device rooms.');
+    }
+  };
+
+  const handleJoinRoom = async () => {
+    const clean = joinRoomInput.trim().toUpperCase().replace(/^#/, '');
+    if (!clean) return;
+    setRoomError(null);
+    try {
+      const room = await getGroupRoomApi(clean);
+      setRoomCode(room.code);
+      setRoomHost(room.hostName);
+      setSelectedTheatreId(room.theatreId);
+      const matchedShow = selectedTheatre.showtimes.find(
+        (s) => s.time === room.showTime
+      );
+      if (matchedShow) setSelectedShowtimeId(matchedShow.id);
+      setJoinRoomInput('');
+    } catch {
+      setRoomError(`Room "${clean}" not found.`);
+    }
+  };
+
+  const activeRoomPeers = useMemo(() => {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const byPeer: Record<string, string[]> = {};
+    for (const h of heldSeats) {
+      if (h.holderKey === clientHoldId || h.expiresAt <= nowSec) continue;
+      if (roomCode && h.roomCode !== roomCode) continue;
+      const label = h.holderName || 'Viewer';
+      byPeer[label] = [...(byPeer[label] ?? []), h.seatId];
+    }
+    return Object.entries(byPeer);
+  }, [heldSeats, clientHoldId, roomCode]);
+
+  const handleConfirmPurchase = async (extras: CheckoutExtras) => {
     if (validSelectedSeats.length === 0) return;
     const dateObj =
       BOOKING_DATES.find((d) => d.id === selectedDateId) ?? BOOKING_DATES[0];
@@ -426,13 +490,17 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
       time: selectedShowtime.time,
       format: selectedShowtime.format,
       seats: [...validSelectedSeats].sort(),
-      totalAmount: fareBreakdown.grandTotal,
+      totalAmount: extras.finalAmount,
       bookedAt: new Date().toLocaleTimeString([], {
         hour: '2-digit',
         minute: '2-digit',
       }),
       ticketCode: code,
       ticketStatus: 'confirmed',
+      snacks: extras.snacks,
+      snacksTotal: extras.snacksTotal,
+      promoCode: extras.promoCode,
+      discountAmount: extras.discountAmount,
     };
 
     try {
@@ -704,6 +772,91 @@ export const BookingSessionView: React.FC<BookingSessionViewProps> = ({
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Book Together Watch-Party Room (Multi-Device SSE Sync) */}
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-white/10 bg-[#12121a]/80 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <Users className="h-3.5 w-3.5 text-[#d4a853]" />
+              {roomCode ? (
+                <>
+                  <span className="font-semibold text-white">
+                    Room #{roomCode}
+                  </span>
+                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10.5px] text-emerald-300">
+                    Host: {roomHost || userName} · Live SSE Sync
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(roomCode);
+                      setCopiedRoom(true);
+                      setTimeout(() => setCopiedRoom(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-white/15 bg-white/[0.05] px-2 py-0.5 text-[10.5px] text-white/80 hover:text-white cursor-pointer"
+                  >
+                    {copiedRoom ? (
+                      <Check className="h-3 w-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    <span>{copiedRoom ? 'Copied' : 'Copy Code'}</span>
+                  </button>
+                </>
+              ) : (
+                <span className="text-white/70">
+                  Booking with friends? Sync seats live across devices.
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {!roomCode && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateRoom()}
+                    className="rounded-full bg-[#e50914] px-3 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-white hover:bg-[#f6121d] cursor-pointer"
+                  >
+                    Create Room
+                  </button>
+                  <div className="flex items-center rounded-full border border-white/15 bg-black/40 pl-2.5 pr-1 py-0.5">
+                    <input
+                      type="text"
+                      value={joinRoomInput}
+                      onChange={(e) =>
+                        setJoinRoomInput(e.target.value.toUpperCase())
+                      }
+                      placeholder="Room Code"
+                      className="w-20 bg-transparent text-[11px] text-white placeholder:text-white/35 focus:outline-none uppercase"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleJoinRoom()}
+                      className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-white/20 cursor-pointer"
+                    >
+                      Join
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {roomError && (
+              <p className="w-full text-[11px] text-[#ff8890]">{roomError}</p>
+            )}
+            {activeRoomPeers.length > 0 && (
+              <div className="w-full flex flex-wrap gap-1.5 pt-1 text-[11px] text-[#e9c478]">
+                {activeRoomPeers.map(([peer, seats]) => (
+                  <span
+                    key={peer}
+                    className="rounded-full border border-[#d4a853]/35 bg-[#d4a853]/12 px-2.5 py-0.5"
+                  >
+                    {peer} holding {seats.join(', ')}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {seatConflictError && (

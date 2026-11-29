@@ -51,9 +51,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   }, []);
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-30 flex h-[84px] items-center justify-between px-5 md:pl-[100px] lg:pl-[248px] lg:pr-8 pointer-events-none">
+    <header className="fixed top-0 left-0 right-0 z-30 flex h-[74px] sm:h-[86px] lg:h-[94px] items-center justify-between gap-3 bg-gradient-to-b from-[#09090c]/88 via-[#09090c]/42 to-transparent px-4 sm:px-6 md:pl-[96px] lg:pl-[256px] lg:pr-8 pointer-events-none">
       {/* Mobile Left Search Button */}
-      <div className="flex md:hidden items-center pointer-events-auto">
+      <div className="flex md:hidden shrink-0 items-center pointer-events-auto">
         <button
           onClick={onOpenSearch}
           className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-white/80 hover:text-white transition-colors"
@@ -63,23 +63,32 @@ export const TopBar: React.FC<TopBarProps> = ({
         </button>
       </div>
 
-      {/* Centered Brand Wordmark — prominent focal anchor */}
-      <div className="pointer-events-auto md:absolute md:left-1/2 md:-translate-x-1/2">
+      {/* Responsive Centered Cinema Brand Wordmark — scales smoothly across all screens */}
+      <div className="pointer-events-auto flex flex-1 min-w-0 items-center justify-center px-1 sm:px-4">
         <button
           onClick={onGoHome}
-          className="group flex items-center gap-2 focus:outline-none cursor-pointer"
+          className="group flex flex-col items-center focus:outline-none cursor-pointer"
           aria-label="CINE GO Home"
         >
-          <span className="font-display text-[46px] sm:text-[58px] lg:text-[68px] leading-none tracking-[0.16em] text-[#e50914] drop-shadow-[0_0_26px_rgba(229,9,20,0.45)] transition-all duration-300 group-hover:tracking-[0.2em] group-hover:brightness-110">
-            CINE GO
+          <span className="font-cinema whitespace-nowrap select-none text-[clamp(1.65rem,4.7vw,4.35rem)] font-extrabold leading-none tracking-[0.16em] sm:tracking-[0.24em] lg:tracking-[0.32em] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03] transform-gpu">
+            <span className="bg-gradient-to-b from-white via-[#f5f5f7] to-[#b8b9c6] bg-clip-text text-transparent drop-shadow-[0_2px_18px_rgba(255,255,255,0.22)]">
+              CINE{' '}
+            </span>
+            <span className="bg-gradient-to-b from-[#ff3b45] via-[#e50914] to-[#a60710] bg-clip-text text-transparent drop-shadow-[0_0_28px_rgba(229,9,20,0.65)]">
+              GO
+            </span>
           </span>
+          <span
+            aria-hidden="true"
+            className="mt-1 h-[1.5px] w-3/4 max-w-[340px] rounded-full bg-gradient-to-r from-transparent via-[#e50914]/75 to-transparent opacity-80 transition-all duration-300 group-hover:w-full group-hover:via-[#d4a853]"
+          />
         </button>
       </div>
 
       {/* Right User Profile Area */}
       <div
         ref={dropdownRef}
-        className="relative ml-auto pointer-events-auto"
+        className="relative shrink-0 pointer-events-auto"
       >
         <button
           onClick={() => setDropdownOpen((prev) => !prev)}
