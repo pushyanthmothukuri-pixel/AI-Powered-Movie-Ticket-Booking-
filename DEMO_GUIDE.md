@@ -18,7 +18,7 @@ Run `npm run dev:all` (or double-click `start.bat`) and open **`http://localhost
 1. Notice the **responsive Cinzel marquee header**, drifting **CINE GO** cinema watermark, and **120Hz GPU-spring poster hover**.
 2. Click the **Voice Mic** button in the concierge bar and say:
    > *"Find a Sci-Fi movie in IMAX 2D tonight"*
-3. Show Gemini's multi-turn AI recommendation (best screen, timings, sweet-spot seats) and click a card (`Orbit Zero` or `Ashfall Protocol`) to open the **Full-Screen Film Showcase**:
+3. Show Gemini's multi-turn AI recommendation (best screen, timings, sweet-spot seats) and click a card (`The Dog Stars` or `The Hunger Games: Sunrise on the Reaping`) to open the **Full-Screen Film Showcase**:
    - Point out the personalized **`% Match`** badge (`/api/recommendations`).
    - Click **Watch Trailer** -> toggle between **CINE GO Reel** (offline Web Audio Atmos score synth) and **YouTube Trailer**.
    - Scroll to **AI Audience Pulse & Verified Buyer Reviews** (reviews locked to `403` until a user actually books a ticket).

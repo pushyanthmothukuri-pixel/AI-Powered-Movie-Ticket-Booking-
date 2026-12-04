@@ -54,6 +54,17 @@ class CineGoBackendTestSuite(unittest.TestCase):
     return asyncio.run(_run())
 
   def test_01_health_and_seeded_movies(self) -> None:
+    conn = db_module.get_connection()
+    try:
+      conn.execute(
+          "UPDATE movies SET title = 'Orbit Zero', poster = '/posters/scifi.jpg' "
+          "WHERE id = 'orbit-zero'"
+      )
+      conn.commit()
+    finally:
+      conn.close()
+    db_module.init_db(self.test_db_path)
+
     res = self._request('GET', '/api/health')
     self.assertEqual(res.status_code, 200)
     data = res.json()
@@ -63,6 +74,13 @@ class CineGoBackendTestSuite(unittest.TestCase):
     movies_res = self._request('GET', '/api/movies')
     self.assertEqual(movies_res.status_code, 200)
     self.assertGreaterEqual(len(movies_res.json()['movies']), 8)
+    dog_stars = next(
+        movie
+        for movie in movies_res.json()['movies']
+        if movie['id'] == 'orbit-zero'
+    )
+    self.assertEqual(dog_stars['title'], 'The Dog Stars')
+    self.assertTrue(dog_stars['poster'].startswith('https://image.tmdb.org/'))
 
   def test_02_mobile_otp_auth_flow(self) -> None:
     req = self._request(
@@ -187,8 +205,8 @@ class CineGoBackendTestSuite(unittest.TestCase):
 
     booking_payload = {
         'movieId': 'orbit-zero',
-        'movieTitle': 'Orbit Zero',
-        'poster': '/posters/scifi.jpg',
+        'movieTitle': 'The Dog Stars',
+        'poster': 'https://image.tmdb.org/t/p/w342/5O616X9vmRzQdB68PHzBewPittd.jpg',
         'theatreId': 'cinego-imax-downtown',
         'theatreName': 'CINE GO Luxe IMAX',
         'location': 'Indiranagar Luxe',
@@ -220,7 +238,7 @@ class CineGoBackendTestSuite(unittest.TestCase):
         'POST',
         '/api/bookings/verify',
         json={
-            'codeOrPayload': 'PASS: CG-TEST1\nMOVIE: Orbit Zero',
+            'codeOrPayload': 'PASS: CG-TEST1\nMOVIE: The Dog Stars',
             'markAdmitted': True,
         },
     )
@@ -376,8 +394,8 @@ class CineGoBackendTestSuite(unittest.TestCase):
         '/api/bookings',
         json={
             'movieId': 'orbit-zero',
-            'movieTitle': 'Orbit Zero',
-            'poster': '/posters/scifi.jpg',
+            'movieTitle': 'The Dog Stars',
+            'poster': 'https://image.tmdb.org/t/p/w342/5O616X9vmRzQdB68PHzBewPittd.jpg',
             'theatreId': 'cinego-imax-downtown',
             'theatreName': 'CINE GO Luxe IMAX',
             'location': 'Indiranagar Luxe',
@@ -399,8 +417,8 @@ class CineGoBackendTestSuite(unittest.TestCase):
         '/api/bookings',
         json={
             'movieId': 'orbit-zero',
-            'movieTitle': 'Orbit Zero',
-            'poster': '/posters/scifi.jpg',
+            'movieTitle': 'The Dog Stars',
+            'poster': 'https://image.tmdb.org/t/p/w342/5O616X9vmRzQdB68PHzBewPittd.jpg',
             'theatreId': 'cinego-imax-downtown',
             'theatreName': 'CINE GO Luxe IMAX',
             'location': 'Indiranagar Luxe',

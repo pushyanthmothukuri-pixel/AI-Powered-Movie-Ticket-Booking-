@@ -136,8 +136,8 @@ export function App() {
       {
         id: 'sample-pass-1',
         movieId: 'orbit-zero',
-        movieTitle: 'Orbit Zero',
-        poster: '/posters/scifi.jpg',
+        movieTitle: 'The Dog Stars',
+        poster: 'https://image.tmdb.org/t/p/w342/5O616X9vmRzQdB68PHzBewPittd.jpg',
         theatreName: 'CINE GO Luxe IMAX',
         location: 'Indiranagar Luxe',
         dateLabel: 'Today, Nov 29',

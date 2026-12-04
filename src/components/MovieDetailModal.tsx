@@ -19,6 +19,7 @@ import {
   createMovieReviewApi,
   listMovieReviewsApi,
 } from '../services/api';
+import { MOVIE_DATA_ATTRIBUTION } from '../data/movies';
 import { Movie, MovieMatchInfo, MovieReview } from '../types/cinema';
 import { TrailerPlayerModal } from './TrailerPlayerModal';
 
@@ -439,6 +440,10 @@ export const MovieDetailModal: React.FC<MovieDetailModalProps> = ({
                 </div>
               </div>
             </div>
+
+            <p className="px-5 pb-4 text-center text-[10px] text-white/40 sm:px-10 lg:px-16">
+              {MOVIE_DATA_ATTRIBUTION}
+            </p>
 
             <TrailerPlayerModal
               movie={movie}

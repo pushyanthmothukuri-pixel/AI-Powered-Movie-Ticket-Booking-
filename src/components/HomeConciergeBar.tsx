@@ -38,7 +38,7 @@ interface HomeConciergeBarProps {
 }
 
 const SAMPLE_PROMPTS = [
-  'Orbit Zero',
+  'The Dog Stars',
   'Interstellar',
   'Best IMAX thriller tonight?',
   'Any Japanese movies showing?',

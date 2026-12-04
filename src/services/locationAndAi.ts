@@ -156,7 +156,7 @@ export function runCineGoAiQuery(
   const localTheatres = getTheatresForLocation(location);
 
   if (!q) {
-    const featured = MOVIES[3]; // Orbit Zero
+    const featured = MOVIES[3]; // The Dog Stars
     return buildMovieShowtimePlan(featured, localTheatres, location, preferredFormat);
   }
 
